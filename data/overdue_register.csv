@@ -1,0 +1,23 @@
+id,type,linked_selection_id,sydney_date,player_or_legs,game_as_frozen,market,threshold,status,blocker,age_days_at_2026_12_03
+N24-01,SINGLE,,2026-11-24,Darryn Peterson,UTA @ LAL,Under Assists,5.5,OPEN,Official final and identity not persisted/read back,9
+N24-02,SINGLE,,2026-11-24,Moussa Diabate,MEM @ CHA,Under Assists,2.5,OPEN,Official final and identity not persisted/read back,9
+N24-03,SINGLE,,2026-11-24,Ja'Kobe Walter,MIL @ TOR,Under Assists,2.5,OPEN,Official final and identity not persisted/read back,9
+N24-04,SINGLE,,2026-11-24,Donovan Mitchell,CLE @ CHI,Under Rebounds,4.5,OPEN,Official final and identity not persisted/read back,9
+N24-05,SINGLE,,2026-11-24,Jeremiah Fears,PHX @ NO,Over Assists,5.5,OPEN,Official final and identity not persisted/read back,9
+N24-02-S,SCREEN_COPY,N24-02,2026-11-24,Moussa Diabate,MEM @ CHA,Under Assists,2.5,OPEN,Linked single settlement pending,9
+N24-R2,SCREEN_ONLY,,2026-11-24,VJ Edgecombe,POR @ PHI,Under Rebounds,5.5,OPEN,Official final and identity not persisted/read back,9
+N24-R3,SCREEN_ONLY,,2026-11-24,Kelly Oubre Jr.,OKC @ IND,Over Points,12.5,OPEN,Frozen player/game identity requires verification,9
+N24-03-S,SCREEN_COPY,N24-03,2026-11-24,Ja'Kobe Walter,MIL @ TOR,Under Assists,2.5,OPEN,Linked single settlement pending,9
+N24-R5,SCREEN_ONLY,,2026-11-24,Julius Randle,BKN @ MIN,Under Assists,4.5,OPEN,Official final and identity not persisted/read back,9
+N24-04-S,SCREEN_COPY,N24-04,2026-11-24,Donovan Mitchell,CLE @ CHI,Under Rebounds,4.5,OPEN,Linked single settlement pending,9
+N24-05-S,SCREEN_COPY,N24-05,2026-11-24,Jeremiah Fears,PHX @ NO,Over Assists,5.5,OPEN,Linked single settlement pending,9
+N24-R8,SCREEN_ONLY,,2026-11-24,Alperen Sengun,LAC @ HOU,Under Rebounds,9.5,OPEN,Official final and identity not persisted/read back,9
+N24-01-S,SCREEN_COPY,N24-01,2026-11-24,Darryn Peterson,UTA @ LAL,Under Assists,5.5,OPEN,Linked single settlement pending,9
+N24-R10,SCREEN_ONLY,,2026-11-24,Keegan Murray,SAS @ SAC,Over Assists,1.5,OPEN,Official final and identity not persisted/read back,9
+N24-R11,SCREEN_ONLY,,2026-11-24,Ajay Mitchell,OKC @ IND,Over Assists,3.5,OPEN,Official final and identity not persisted/read back,9
+N24-R12,SCREEN_ONLY,,2026-11-24,Devin Booker,PHX @ NO,Under Assists,5.5,OPEN,Official final and identity not persisted/read back,9
+N24-R13,SCREEN_ONLY,,2026-11-24,Ace Bailey,UTA @ LAL,Under Rebounds,5.5,OPEN,Official final and identity not persisted/read back,9
+N24-R14,SCREEN_ONLY,,2026-11-24,Cedric Coward,MEM @ CHA,Under Assists,3.5,OPEN,Official final and identity not persisted/read back,9
+N24-R15,SCREEN_ONLY,,2026-11-24,Toumani Camara,POR @ PHI,Over Assists,1.5,OPEN,Official final and identity not persisted/read back,9
+N24-R16,SCREEN_ONLY,,2026-11-24,Scottie Barnes,MIL @ TOR,Under Rebounds,7.5,OPEN,Official final and identity not persisted/read back,9
+M24-01,MULTI,,2026-11-24,N24-01 Darryn Peterson U5.5 Assists + N24-02 Moussa Diabate U2.5 Assists,,,,OPEN,Both linked leg settlements pending,9

@@ -1,0 +1,154 @@
+{
+  "snapshot_date_sydney": "2026-12-03",
+  "provenance": "Computed from exported legacy workbook values; not an official box-score audit.",
+  "ledger_rows": 43,
+  "screen_rows_including_blank_ids": 106,
+  "multi_rows": 10,
+  "learning_rows": 33,
+  "prospective": {
+    "records": 34,
+    "results": {
+      "W": 19,
+      "L": 9,
+      "VOID": 1,
+      "OPEN": 5
+    },
+    "decisions": 28,
+    "accuracy": 0.6785714285714286,
+    "brier": 0.2270285714285714,
+    "mean_probability": 0.5564285714285714
+  },
+  "historical_indicative": {
+    "records": 9,
+    "results": {
+      "L": 4,
+      "W": 5
+    },
+    "decisions": 9,
+    "accuracy": 0.5555555555555556,
+    "brier": 0.2440752222222222,
+    "mean_probability": 0.6185555555555555,
+    "stake_aud": 900.0,
+    "net_aud": 41.7,
+    "roi": 0.04633333333333334,
+    "max_drawdown_aud": 300
+  },
+  "verified_price_stake_aud": 0,
+  "verified_price_roi": null,
+  "v4_pairs": 0,
+  "sides": {
+    "Over": {
+      "records": 14,
+      "results": {
+        "W": 10,
+        "L": 4
+      },
+      "decisions": 14,
+      "accuracy": 0.7142857142857143,
+      "brier": 0.2231214285714286,
+      "mean_probability": 0.5492857142857143
+    },
+    "Under": {
+      "records": 14,
+      "results": {
+        "W": 9,
+        "L": 5
+      },
+      "decisions": 14,
+      "accuracy": 0.6428571428571429,
+      "brier": 0.23093571428571427,
+      "mean_probability": 0.5635714285714286
+    }
+  },
+  "markets": {
+    "Rebounds": {
+      "records": 3,
+      "results": {
+        "W": 3
+      },
+      "decisions": 3,
+      "accuracy": 1.0,
+      "brier": 0.20696666666666666,
+      "mean_probability": 0.5499999999999999
+    },
+    "Points": {
+      "records": 13,
+      "results": {
+        "W": 7,
+        "L": 6
+      },
+      "decisions": 13,
+      "accuracy": 0.5384615384615384,
+      "brier": 0.2467230769230769,
+      "mean_probability": 0.5492307692307693
+    },
+    "Assists": {
+      "records": 7,
+      "results": {
+        "W": 6,
+        "L": 1
+      },
+      "decisions": 7,
+      "accuracy": 0.8571428571428571,
+      "brier": 0.19890000000000002,
+      "mean_probability": 0.5642857142857143
+    },
+    "Steals": {
+      "records": 1,
+      "results": {
+        "W": 1
+      },
+      "decisions": 1,
+      "accuracy": 1.0,
+      "brier": 0.17640000000000003,
+      "mean_probability": 0.58
+    },
+    "3PM": {
+      "records": 1,
+      "results": {
+        "L": 1
+      },
+      "decisions": 1,
+      "accuracy": 0.0,
+      "brier": 0.27040000000000003,
+      "mean_probability": 0.52
+    },
+    "1Q Assists": {
+      "records": 1,
+      "results": {
+        "W": 1
+      },
+      "decisions": 1,
+      "accuracy": 1.0,
+      "brier": 0.16810000000000003,
+      "mean_probability": 0.59
+    },
+    "Steals + Blocks": {
+      "records": 1,
+      "results": {
+        "W": 1
+      },
+      "decisions": 1,
+      "accuracy": 1.0,
+      "brier": 0.18490000000000004,
+      "mean_probability": 0.57
+    },
+    "Blocks": {
+      "records": 1,
+      "results": {
+        "L": 1
+      },
+      "decisions": 1,
+      "accuracy": 0.0,
+      "brier": 0.3364,
+      "mean_probability": 0.58
+    }
+  },
+  "n24": {
+    "selected": 5,
+    "screen_only": 11,
+    "screen_copies": 5,
+    "multi": 1
+  },
+  "automation_status_at_handover": "Both legacy automations reported disabled; no changes made."
+}
