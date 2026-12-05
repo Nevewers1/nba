@@ -24,7 +24,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--source", choices=["sportsbet", "espn", "oddsapi"], default="sportsbet",
                    help="sportsbet: free DraftKings screen, then Sportsbet prices only where promising (default); "
                         "espn: DraftKings only, free; oddsapi: all Australian props, about 8 credits a game")
-    s.add_argument("--budget", type=int, default=12, help="max Odds API credits per run (sportsbet source)")
+    s.add_argument("--budget", type=int, default=12, help="max Odds API credits for the opening run (sportsbet source)")
+    s.add_argument("--close-budget", type=int, default=3, help="max credits for a later closing-price run")
     s.add_argument("--min-edge", type=float, default=0.04)
     s.add_argument("--markets", help="comma list, e.g. PTS,REB,AST,FG3M (oddsapi: one credit per market per game)")
     s.add_argument("--date", help="Sydney date YYYY-MM-DD (default: today in Sydney)")
@@ -42,7 +43,7 @@ def main(argv: list[str] | None = None) -> int:
         out = run(a.data, a.model_dir, log=lambda m: print(m, file=sys.stderr))
     elif a.cmd == "slate":
         from .slate import make_slate
-        out = make_slate(a.data, a.ledger, a.model_dir, source=a.source, min_edge=a.min_edge, sydney_date=a.date, budget=a.budget,
+        out = make_slate(a.data, a.ledger, a.model_dir, source=a.source, min_edge=a.min_edge, sydney_date=a.date, budget=a.budget, close_budget=a.close_budget,
                          markets=tuple(a.markets.split(",")) if a.markets else None)
     else:
         from .slate import settle

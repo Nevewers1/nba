@@ -7,8 +7,11 @@ All picks are paper only: stake is always zero.
 """
 from __future__ import annotations
 
+import calendar
 import hashlib
 import json
+import random
+import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -19,14 +22,17 @@ import pandas as pd
 from .espn import Espn
 from .features import TARGETS, build
 from .ingest import load
-from .model import MODEL_VERSION, PropModel, _logit, prob_over
+from .model import MODEL_VERSION, PropModel, _logit, prob_over, prob_push
 from .odds import TheOddsApi, no_vig, norm_name, pair_props
 
 SYDNEY = ZoneInfo("Australia/Sydney")
 MIN_EDGE = 0.04
 MAX_PICKS = 5
 MIN_PRED_MINUTES = 15.0
-CREDIT_BUDGET = 12     # Odds API credits per slate run (one per game-market); 500 a month on the free plan
+CREDIT_BUDGET = 12     # Odds API credits for the opening run (one per game-market); 500 a month on the free plan
+SAMPLE_CREDITS = 3     # of those, spent on random game-markets the free screen did not shortlist
+CLOSE_BUDGET = 3       # credits for a later closing-price run
+MONTH_RESERVE = 35     # kept back for retries and unusual slates
 WATCH_SIZE = 5         # near-misses listed below the picks, tracked separately, never counted as picks
 WATCH_MIN_EDGE = 0.01
 SCREEN_EDGE = 0.015    # a game-market must show at least this edge on free prices to be worth a credit
@@ -50,26 +56,60 @@ def espn_prices(espn: Espn, games: list[dict]) -> pd.DataFrame:
     return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
 
 
-def odds_api_prices(api: TheOddsApi, games: list[dict], players: pd.DataFrame,
+def odds_api_prices(api: TheOddsApi, events: list[dict], games: list[dict], players: pd.DataFrame,
                     plan: dict[str, set] | None = None) -> pd.DataFrame:
-    """Match The Odds API events to ESPN games by team names, players by normalised name.
+    """Match The Odds API events to ESPN games by team names and start time, players by name.
 
     `plan` maps game_id -> markets to request; games not in it are skipped (no credits spent).
     """
-    by_teams = {(norm_name(g["home_name"]), norm_name(g["away_name"])): g["game_id"] for g in games}
-    ids = {(gid, norm_name(n)): pid for gid, n, pid in zip(players["game_id"], players["player"], players["player_id"])}
+    by_teams = {(norm_name(g["home_name"]), norm_name(g["away_name"])): g for g in games}
+    ids: dict[tuple, str | None] = {}
+    for gid, n, pid in zip(players["game_id"], players["player"], players["player_id"]):
+        k = (gid, norm_name(n))
+        ids[k] = None if k in ids and ids[k] != pid else pid   # two players, one name: match neither
     rows = []
-    for ev in api.events():
-        gid = by_teams.get((norm_name(ev.get("home_team", "")), norm_name(ev.get("away_team", ""))))
-        if not gid or (plan is not None and not plan.get(gid)):
+    for ev in events:
+        g = by_teams.get((norm_name(ev.get("home_team", "")), norm_name(ev.get("away_team", ""))))
+        if not g or (plan is not None and not plan.get(g["game_id"])):
             continue
+        gap = abs((pd.Timestamp(ev["commence_time"]) - pd.Timestamp(g["tip_utc"])).total_seconds())
+        if gap > 3 * 3600:   # same teams but a different game
+            continue
+        gid = g["game_id"]
         for r in api.event_props(ev["id"], plan.get(gid) if plan is not None else None):
             pid = ids.get((gid, r["name_key"]))
-            if pid:  # unmatched names are skipped, never guessed
+            if pid:  # unmatched or ambiguous names are skipped, never guessed
                 rows.append({"game_id": gid, "player_id": pid, "market": r["market"], "line": r["line"],
                              "over": r["over"], "under": r["under"], "book": r["book"],
                              "price_updated_utc": r["updated_utc"]})
     return pd.DataFrame(rows)
+
+
+def pretip_only(prices: pd.DataFrame, games: list[dict]) -> pd.DataFrame:
+    """Drop any price whose own timestamp is at or after its game's tip."""
+    if not len(prices):
+        return prices
+    tip = prices["game_id"].map({g["game_id"]: pd.Timestamp(g["tip_utc"]) for g in games})
+    upd = pd.to_datetime(prices["price_updated_utc"], utc=True, format="ISO8601", errors="coerce")
+    return prices[upd.isna() | (upd < tip)].reset_index(drop=True)
+
+
+def daily_allowance(remaining: int | None, today, cap: int, reserve: int = MONTH_RESERVE) -> int:
+    """Credits this slate day may use so the balance lasts to the end of the calendar month."""
+    if remaining is None:
+        return cap
+    days_left = calendar.monthrange(today.year, today.month)[1] - today.day + 1
+    return max(0, min(cap, (remaining - reserve) // days_left))
+
+
+def sample_plan(games: list[dict], taken: dict[str, set], n: int, seed: str,
+                markets: tuple[str, ...] = tuple(TARGETS)) -> dict[str, set]:
+    """Random game-markets outside the screened shortlist, drawn before any paid price is seen."""
+    pool = sorted((g["game_id"], m) for g in games for m in markets if m not in taken.get(g["game_id"], set()))
+    plan: dict[str, set] = {}
+    for gid, m in random.Random(seed).sample(pool, min(n, len(pool))):
+        plan.setdefault(gid, set()).add(m)
+    return plan
 
 
 def credit_plan(screen: pd.DataFrame, budget: int, screen_edge: float) -> dict[str, set]:
@@ -98,14 +138,17 @@ def candidates(pred: pd.DataFrame, alpha: dict, prices: pd.DataFrame, blend: dic
     c["p_model"] = [float(prob_over(mu, alpha[m], ln)) for mu, m, ln in zip(c["mu"], c["market"], c["line"])]
     c["p_market"] = no_vig(c["over"], c["under"])
     z = blend["intercept"] + blend["model"] * _logit(c["p_model"]) + blend["market"] * _logit(c["p_market"])
-    c["p_over"] = 1 / (1 + np.exp(-z))
-    ev_o, ev_u = c["p_over"] * c["over"] - 1, (1 - c["p_over"]) * c["under"] - 1
+    # whole-number lines can push: the blend splits the non-push mass, and a push returns the stake
+    c["p_push"] = [float(prob_push(mu, alpha[m], ln)) for mu, m, ln in zip(c["mu"], c["market"], c["line"])]
+    c["p_over"] = (1 - c["p_push"]) / (1 + np.exp(-z))
+    p_under = 1 - c["p_push"] - c["p_over"]
+    ev_o, ev_u = c["p_over"] * c["over"] + c["p_push"] - 1, p_under * c["under"] + c["p_push"] - 1
     c["side"] = np.where(ev_o >= ev_u, "Over", "Under")
     c["price"] = np.where(c["side"] == "Over", c["over"], c["under"])
-    c["p_win"] = np.where(c["side"] == "Over", c["p_over"], 1 - c["p_over"])
+    c["p_win"] = np.where(c["side"] == "Over", c["p_over"], p_under)
     c["edge"] = np.maximum(ev_o, ev_u)
     keep = ["game_id", "player_id", "player", "team_id", "market", "line", "side", "price", "over", "under",
-            "book", "price_updated_utc", "pred_min", "mu", "p_model", "p_market", "p_win", "edge"]
+            "book", "price_updated_utc", "pred_min", "mu", "p_model", "p_market", "p_win", "p_push", "edge"]
     return c[keep].sort_values("edge", ascending=False).reset_index(drop=True)
 
 
@@ -126,7 +169,8 @@ def watchlist(c: pd.DataFrame, picks: pd.DataFrame, min_edge: float = WATCH_MIN_
 def make_slate(data_dir: Path, ledger: Path, model_dir: Path, espn: Espn | None = None,
                source: str = "sportsbet", now: datetime | None = None, min_edge: float = MIN_EDGE,
                sydney_date: str | None = None, markets: tuple[str, ...] | None = None,
-               budget: int = CREDIT_BUDGET, screen_edge: float = SCREEN_EDGE) -> dict:
+               budget: int = CREDIT_BUDGET, screen_edge: float = SCREEN_EDGE,
+               close_budget: int = CLOSE_BUDGET, sample_credits: int = SAMPLE_CREDITS) -> dict:
     espn, now = espn or Espn(), now or _now()
     syd = sydney_date or now.astimezone(SYDNEY).date().isoformat()
     day = datetime.strptime(syd, "%Y-%m-%d").date()
@@ -158,25 +202,42 @@ def make_slate(data_dir: Path, ledger: Path, model_dir: Path, espn: Espn | None 
         c["captured_utc"] = now.isoformat()
         return c
 
-    credits = None
-    free = espn_prices(espn, games) if source in ("espn", "sportsbet") else pd.DataFrame()
+    credits, plan_log = None, None
+    free = pretip_only(espn_prices(espn, games), games) if source in ("espn", "sportsbet") else pd.DataFrame()
     screen = enrich(candidates(pred, alpha, free, blend)) if len(free) else pd.DataFrame()
     if source == "espn":
         c = screen
     else:
         api = TheOddsApi(markets=markets)
+        events = api.events()                # free call; its headers carry the credit balance
+        left = api.credits_remaining
+        sampled: dict[str, set] = {}
         if source == "oddsapi":
             plan = None                      # every game, every market
-        elif frozen is not None:             # closing run: re-price only the frozen picks
+        elif frozen is not None:             # closing run: frozen picks first, then watch list, within the cap
+            cap = daily_allowance(left, now.astimezone(SYDNEY).date(), close_budget)
             plan = {}
             for p in frozen["picks"] + frozen.get("watchlist", []):
-                if str(p["game_id"]) in meta:
-                    plan.setdefault(str(p["game_id"]), set()).add(p["market"])
-        else:                                # free DraftKings screen decides where credits go
-            plan = credit_plan(screen[screen["injury_flag"].isna()], budget, screen_edge) if len(screen) else {}
-        paid = odds_api_prices(api, games, pred, plan)
+                gid = str(p["game_id"])
+                if gid in meta and sum(len(v) for v in plan.values()) < cap and p["market"] not in plan.get(gid, set()):
+                    plan.setdefault(gid, set()).add(p["market"])
+        else:                                # free DraftKings screen decides where most credits go
+            cap = daily_allowance(left, now.astimezone(SYDNEY).date(), budget + close_budget) - close_budget
+            cap = max(0, min(budget, cap))
+            n_sample = min(sample_credits, cap)
+            plan = credit_plan(screen[screen["injury_flag"].isna()], cap - n_sample, screen_edge) if len(screen) else {}
+            sampled = sample_plan(games, plan, n_sample, seed=syd)
+            plan_log = {"screened": {g: sorted(m) for g, m in plan.items()},
+                        "sampled": {g: sorted(m) for g, m in sampled.items()},
+                        "sample_seed": syd, "credits_before": left, "credit_cap": cap}
+            for g, m in sampled.items():
+                plan.setdefault(g, set()).update(m)
+        paid = pretip_only(odds_api_prices(api, events, games, pred, plan), games)
         credits = api.credits_remaining
         c = enrich(candidates(pred, alpha, paid, blend)) if len(paid) else pd.DataFrame()
+        if len(c):
+            c["plan_tier"] = ["sampled" if m in sampled.get(g, set()) else "screened"
+                              for g, m in zip(c["game_id"], c["market"])]
     snap = pd.concat([x for x in (c, screen if source == "sportsbet" else None) if x is not None and len(x)],
                      ignore_index=True) if (len(c) or len(screen)) else pd.DataFrame()
     if not len(snap):
@@ -195,7 +256,7 @@ def make_slate(data_dir: Path, ledger: Path, model_dir: Path, espn: Espn | None 
     watch = watchlist(clean, picks) if len(clean) else pd.DataFrame()
     body = {"sydney_date": syd, "frozen_utc": now.isoformat(), "model_version": MODEL_VERSION,
             "price_source": source, "blend": blend, "min_edge": min_edge, "stake_cents": 0,
-            "price_status": "VERIFIED_PRICE", "games": games, "candidates_priced": int(len(c)),
+            "price_status": "FEED_PRICE", "code_commit": _commit(), "credit_plan": plan_log, "games": games, "candidates_priced": int(len(c)),
             "screened_free": int(len(screen)),
             "picks": json.loads(picks.to_json(orient="records")) if len(picks) else [],
             "watchlist": json.loads(watch.to_json(orient="records")) if len(watch) else []}
@@ -206,6 +267,14 @@ def make_slate(data_dir: Path, ledger: Path, model_dir: Path, espn: Espn | None 
             "watchlist": body["watchlist"], "slate": str(path),
             "candidates_priced": int(len(c)), "screened_free": int(len(screen)),
             "odds_api_credits_remaining": credits}
+
+
+def _commit() -> str | None:
+    try:
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=Path(__file__).parent, capture_output=True,
+                              text=True, timeout=5).stdout.strip() or None
+    except Exception:
+        return None
 
 
 def grade(side: str, line: float, actual: float | None) -> str:
@@ -220,7 +289,7 @@ def settle(data_dir: Path, ledger: Path) -> dict:
     """Grade frozen picks from stored final box scores and attach closing prices."""
     tables = load(data_dir)
     pg, done = tables["player_games"], set(tables["games"]["game_id"])
-    pg = pg[pg["played"] == True].set_index(["game_id", "player_id"])  # noqa: E712
+    pg = pg.drop_duplicates(["game_id", "player_id"]).set_index(["game_id", "player_id"])
     ledger = Path(ledger)
     out_path = ledger / "results.csv"
     old = pd.read_csv(out_path, dtype={"game_id": str, "player_id": str}) if out_path.exists() else pd.DataFrame()
@@ -240,10 +309,12 @@ def settle(data_dir: Path, ledger: Path) -> dict:
                                 "reason": "final box score not ingested yet"})
                 continue
             k = (str(p["game_id"]), str(p["player_id"]))
-            actual = None
-            if k in pg.index:
-                r = pg.loc[k]
-                actual = float(sum(r[s] for s in TARGETS[p["market"]]))
+            if k not in pg.index:   # not listed at all: incomplete data, never a grade
+                pending.append({"sydney_date": key[0], "player": p["player"], "market": p["market"],
+                                "reason": "player missing from stored box score"})
+                continue
+            r = pg.loc[k]
+            actual = float(sum(r[s] for s in TARGETS[p["market"]])) if bool(r["played"]) else None
             result = grade(p["side"], p["line"], actual)
             close = _closing(snaps, p)
             profit = {"WIN": p["price"] - 1, "LOSS": -1.0}.get(result, 0.0)

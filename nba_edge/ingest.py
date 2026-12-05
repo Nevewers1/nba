@@ -21,7 +21,10 @@ def load(data_dir: Path) -> dict[str, pd.DataFrame]:
     out = {}
     for t in TABLES:
         p = Path(data_dir) / f"{t}.csv.gz"
-        out[t] = pd.read_csv(p, dtype=ID_COLS) if p.exists() else pd.DataFrame()
+        try:
+            out[t] = pd.read_csv(p, dtype=ID_COLS) if p.exists() else pd.DataFrame()
+        except pd.errors.EmptyDataError:
+            out[t] = pd.DataFrame()
     return out
 
 

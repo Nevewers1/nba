@@ -52,8 +52,9 @@ def prob_over(mu, alpha: float, line) -> np.ndarray:
 
 
 class PropModel:
-    def __init__(self, markets: tuple[str, ...] = tuple(TARGETS)):
+    def __init__(self, markets: tuple[str, ...] = tuple(TARGETS), features: list[str] | None = None):
         self.markets = markets
+        self.features = list(features or FEATURES)
         self.minutes = None
         self.stat: dict[str, HistGradientBoostingRegressor] = {}
         self.alpha: dict[str, float] = {}
@@ -66,7 +67,7 @@ class PropModel:
     def fit(self, f: pd.DataFrame) -> "PropModel":
         tr = self.trainable(f)
         self.n_train = len(tr)
-        X = tr[FEATURES].to_numpy(float)
+        X = tr[self.features].to_numpy(float)
         cv = KFold(3)
         self.minutes = _gbm("squared_error").fit(X, tr["MIN"])
         oof_min = cross_val_predict(_gbm("squared_error"), X, tr["MIN"], cv=cv)
@@ -79,13 +80,22 @@ class PropModel:
         return self
 
     def predict(self, f: pd.DataFrame) -> pd.DataFrame:
-        X = f[FEATURES].to_numpy(float)
+        X = f[self.features].to_numpy(float)
         pm = self.minutes.predict(X)
         out = pd.DataFrame({"pred_min": pm}, index=f.index)
         X2 = np.column_stack([X, pm])
         for m in self.markets:
             out[f"mu_{m}"] = self.stat[m].predict(X2)
         return out
+
+
+def prob_push(mu, alpha: float, line) -> np.ndarray:
+    """P(count == line): zero for half-point lines, the exact-hit mass for whole lines."""
+    mu = np.clip(np.asarray(mu, float), 1e-3, None)
+    line = np.asarray(line, float)
+    k = np.floor(line)
+    pmf = stats.poisson.pmf(k, mu) if alpha < 1e-4 else stats.nbinom.pmf(k, 1.0 / alpha, (1.0 / alpha) / (1.0 / alpha + mu))
+    return np.where(line == k, pmf, 0.0)
 
 
 def _logit(p) -> np.ndarray:

@@ -3,3 +3,4 @@ __pycache__/
 *.pyc
 data/model/backtest_props.csv.gz
 *.bundle
+data/model/backtest_props_no_lines.csv.gz

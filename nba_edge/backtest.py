@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .features import TARGETS, build
+from .features import FEATURES, TARGETS, build
 from .ingest import load
 from .model import MODEL_VERSION, Blend, PropModel, prob_over
 from .odds import no_vig, pair_props
@@ -21,6 +21,10 @@ from .odds import no_vig, pair_props
 PRICED_BOOKS = ("DraftKings",)   # books whose over/under order has been verified
 MIN_BLEND_ROWS = 4000
 THRESHOLDS = (0.0, 0.02, 0.04, 0.06, 0.08)
+# The stored game spread and total may be closing values, which an opening-price bettor
+# could not have seen. The sensitivity run drops every feature derived from them.
+GAME_LINE_FEATURES = ("team_spread", "abs_spread", "total", "implied_total")
+POLICY_EDGE, POLICY_MAX, POLICY_MIN_MINUTES = 0.04, 5, 15.0
 
 
 def priced_props(tables: dict) -> pd.DataFrame:
@@ -30,7 +34,7 @@ def priced_props(tables: dict) -> pd.DataFrame:
     return pp
 
 
-def predictions(tables: dict, log=print) -> tuple[pd.DataFrame, pd.DataFrame]:
+def predictions(tables: dict, log=print, features: list[str] | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Out-of-sample model output for every priced prop, plus per-row stat forecasts."""
     f = build(tables["player_games"], tables["games"])
     pp = priced_props(tables)
@@ -43,7 +47,7 @@ def predictions(tables: dict, log=print) -> tuple[pd.DataFrame, pd.DataFrame]:
         test = f[(f["month"] == month) & (f["n_prior"] >= 3)]
         if not len(test):
             continue
-        model = PropModel().fit(f[f["tip"] < start])
+        model = PropModel(features=features).fit(f[f["tip"] < start])
         pred = model.predict(test)
         log(f"{month}: trained on {model.n_train} rows, scored {len(test)}")
         s = pd.concat([test[["game_id", "player_id", "player", "team_id", "tip", "month", "MIN"]], pred], axis=1)
@@ -62,14 +66,22 @@ def predictions(tables: dict, log=print) -> tuple[pd.DataFrame, pd.DataFrame]:
         prop_rows.append(part)
     P = pd.concat(prop_rows, ignore_index=True)
     P["p_model"] = [float(prob_over(mu, a, ln)) for mu, a, ln in zip(P["mu"], P["alpha"], P["line_open"])]
+    P["p_model_close"] = [float(prob_over(mu, a, ln)) if ln == ln else np.nan
+                          for mu, a, ln in zip(P["mu"], P["alpha"], P["line_close"])]
     P["push"] = P["actual"] == P["line_open"]
     P["over_won"] = (P["actual"] > P["line_open"]).astype(float)
     return P.sort_values("tip").reset_index(drop=True), stats_df
 
 
 def add_blend(P: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    """Walk-forward blend. Each month is scored with weights fitted on earlier months only,
+    at opening prices (`p_final`), at closing prices (`p_final_close`), and for a
+    bookmaker-only recalibration with no model input (`p_book`)."""
+    from sklearn.linear_model import LogisticRegression
+    from .model import _logit
     P = P.copy()
-    P["p_final"] = np.nan
+    for c in ("p_final", "p_final_close", "p_book"):
+        P[c] = np.nan
     weights = {}
     for month in sorted(P["month"].unique()):
         past = P[(P["month"] < month) & ~P["push"]]
@@ -78,8 +90,22 @@ def add_blend(P: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         b = Blend().fit(past["p_model"], past["p_mkt"], past["over_won"])
         idx = P["month"] == month
         P.loc[idx, "p_final"] = b.predict(P.loc[idx, "p_model"], P.loc[idx, "p_mkt"])
+        cl = idx & P["p_model_close"].notna() & P["over_close"].notna() & P["under_close"].notna()
+        if cl.any():
+            P.loc[cl, "p_final_close"] = b.predict(P.loc[cl, "p_model_close"],
+                                                   no_vig(P.loc[cl, "over_close"], P.loc[cl, "under_close"]))
+        book = LogisticRegression(C=10.0).fit(_logit(past["p_mkt"]).reshape(-1, 1), past["over_won"].astype(int))
+        P.loc[idx, "p_book"] = book.predict_proba(_logit(P.loc[idx, "p_mkt"]).reshape(-1, 1))[:, 1]
         weights[month] = b.weights
     return P, weights
+
+
+def daily_policy(bets: pd.DataFrame, edge: float = POLICY_EDGE, max_picks: int = POLICY_MAX) -> pd.DataFrame:
+    """The live rule: per Sydney date, best edges first, one per player, at most five."""
+    d = bets[(bets["ev"] > edge) & (bets["pred_min"] >= POLICY_MIN_MINUTES)].copy()
+    d["syd"] = d["tip"].dt.tz_localize("UTC").dt.tz_convert("Australia/Sydney").dt.date
+    d = d.sort_values(["syd", "ev"], ascending=[True, False]).drop_duplicates(["syd", "player_id"])
+    return d.groupby("syd").head(max_picks)
 
 
 def pick_bets(P: pd.DataFrame, prob_col: str, over_col: str, under_col: str, line_col: str) -> pd.DataFrame:
@@ -155,7 +181,8 @@ def summarise(P: pd.DataFrame, stats_df: pd.DataFrame, weights: dict) -> dict:
     out["probability_quality"] = {
         "n": int(len(b)),
         "brier": {"coin_flip": 0.25, "model_only": _brier(b["p_model"], b["over_won"]),
-                  "market_no_vig": _brier(b["p_mkt"], b["over_won"]), "blend": _brier(b["p_final"], b["over_won"])},
+                  "market_no_vig": _brier(b["p_mkt"], b["over_won"]), "bookmaker_recalibrated": _brier(b["p_book"], b["over_won"]),
+                  "blend": _brier(b["p_final"], b["over_won"])},
         "log_loss": {"coin_flip": float(np.log(2)), "model_only": _logloss(b["p_model"], b["over_won"]),
                      "market_no_vig": _logloss(b["p_mkt"], b["over_won"]), "blend": _logloss(b["p_final"], b["over_won"])}}
     out["blend_weights_latest"] = weights[max(weights)] if weights else None
@@ -163,6 +190,10 @@ def summarise(P: pd.DataFrame, stats_df: pd.DataFrame, weights: dict) -> dict:
     pb = P[P["p_final"].notna()]
     bets = pick_bets(pb, "p_final", "over_open", "under_open", "line_open")
     out["bets_open_blend"] = _bet_table(bets)
+    out["bets_open_daily_policy"] = _bet_table(daily_policy(bets), (POLICY_EDGE,))[0]
+    out["bets_open_bookmaker_only"] = _bet_table(pick_bets(pb, "p_book", "over_open", "under_open", "line_open"))
+    und = pb[~pb["push"]]
+    out["blanket_under_roi"] = float(np.where(und["over_won"] == 0, und["under_open"] - 1, -1.0).mean())
     out["bets_open_model_only"] = _bet_table(pick_bets(pb, "p_model", "over_open", "under_open", "line_open"))
     out["bets_open_by_market"] = {m: _bet_table(bets[bets["market"] == m], (0.04,))[0] for m in TARGETS}
     out["bets_open_by_side"] = {s: _bet_table(bets[bets["side"] == s], (0.04,))[0] for s in ("Over", "Under")}
@@ -175,13 +206,10 @@ def summarise(P: pd.DataFrame, stats_df: pd.DataFrame, weights: dict) -> dict:
     pre = pb[(pd.to_datetime(pb["updated_utc"], utc=True) < tip) & pb["line_close"].notna()].copy()
     out["close_subset_props"] = int(len(pre))
     if len(pre) > 200:
-        pre["p_model_close"] = [float(prob_over(mu, a, ln)) for mu, a, ln in zip(pre["mu"], pre["alpha"], pre["line_close"])]
-        latest = weights[max(weights)]
-        from .model import _logit
-        z = latest["intercept"] + latest["model"] * _logit(pre["p_model_close"]) + \
-            latest["market"] * _logit(no_vig(pre["over_close"], pre["under_close"]))
-        pre["p_close"] = 1 / (1 + np.exp(-z))
-        out["bets_close_blend"] = _bet_table(pick_bets(pre, "p_close", "over_close", "under_close", "line_close"))
+        # closing probabilities use each month's own walk-forward weights (no later results)
+        cb = pick_bets(pre, "p_final_close", "over_close", "under_close", "line_close")
+        out["bets_close_blend"] = _bet_table(cb)
+        out["bets_close_daily_policy"] = _bet_table(daily_policy(cb), (POLICY_EDGE,))[0]
         ob = bets[bets["ev"] > 0.04].merge(pre[["game_id", "player_id", "market"]], on=["game_id", "player_id", "market"])
         same = ob[ob["line_close"] == ob["line_open"]]
         fair_close = no_vig(same["over_close"], same["under_close"])
@@ -203,10 +231,19 @@ def run(data_dir: Path, out_dir: Path, log=print) -> dict:
     P, stats_df = predictions(tables, log)
     P, weights = add_blend(P)
     summary = summarise(P, stats_df, weights)
+    log("sensitivity run without game spread/total features")
+    lean = [c for c in FEATURES if c not in GAME_LINE_FEATURES]
+    P2, stats2 = predictions(tables, log, features=lean)
+    P2, w2 = add_blend(P2)
+    s2 = summarise(P2, stats2, w2)
+    keep = ("probability_quality", "blend_weights_latest", "bets_open_blend", "bets_open_daily_policy",
+            "bets_open_by_side", "bets_close_blend", "bets_close_daily_policy", "clv", "minutes_mae")
+    summary["without_game_lines"] = {k: s2[k] for k in keep if k in s2}
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "backtest_summary.json").write_text(json.dumps(summary, indent=2))
     P.to_csv(out_dir / "backtest_props.csv.gz", index=False)
+    P2.to_csv(out_dir / "backtest_props_no_lines.csv.gz", index=False)
     fit = P[~P["push"]]
     if len(fit) >= MIN_BLEND_ROWS:  # frozen blend for live slates, from all out-of-sample rows
         live = Blend().fit(fit["p_model"], fit["p_mkt"], fit["over_won"]).weights

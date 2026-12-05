@@ -169,3 +169,76 @@ def test_watchlist_excludes_picked_players_and_weak_edges():
     picks = choose(c, 0.04, 5)
     assert list(picks["player_id"]) == ["a"]
     assert list(watchlist(c, picks)["player_id"]) == ["b", "c"]
+
+
+def test_whole_line_push_mass_and_half_line_none():
+    from nba_edge.model import prob_push
+    assert float(prob_push(10.0, 0.0, 9.5)) == 0.0
+    assert float(prob_push(10.0, 0.0, 10.0)) == pytest.approx(stats.poisson.pmf(10, 10.0))
+    over, push = float(prob_over(10.0, 0.0, 10.0)), float(prob_push(10.0, 0.0, 10.0))
+    assert over + push + stats.poisson.cdf(9, 10.0) == pytest.approx(1.0)
+
+
+def test_prices_stamped_after_tip_are_rejected():
+    from nba_edge.slate import pretip_only
+    games = [{"game_id": "g1", "tip_utc": "2026-12-06T00:30Z"}]
+    prices = pd.DataFrame({"game_id": ["g1", "g1"], "price_updated_utc": ["2026-12-05T22:00Z", "2026-12-06T01:00Z"]})
+    assert list(pretip_only(prices, games)["price_updated_utc"]) == ["2026-12-05T22:00Z"]
+
+
+def test_daily_allowance_stretches_credits_over_the_month():
+    from datetime import date
+    from nba_edge.slate import daily_allowance
+    assert daily_allowance(451, date(2026, 12, 1), 15) == 13      # (451 - 35) // 31
+    assert daily_allowance(500, date(2026, 12, 25), 15) == 15     # plenty left: capped
+    assert daily_allowance(30, date(2026, 12, 25), 15) == 0       # below the reserve: spend nothing
+    assert daily_allowance(None, date(2026, 12, 1), 15) == 15
+
+
+def test_sample_plan_is_seeded_and_avoids_shortlisted_markets():
+    from nba_edge.slate import sample_plan
+    games = [{"game_id": "g1"}, {"game_id": "g2"}]
+    taken = {"g1": {"PTS", "REB"}}
+    a, b = sample_plan(games, taken, 3, "2026-12-07"), sample_plan(games, taken, 3, "2026-12-07")
+    assert a == b and sum(len(v) for v in a.values()) == 3
+    assert not (a.get("g1", set()) & {"PTS", "REB"})
+
+
+def test_duplicate_names_and_wrong_start_time_are_not_matched():
+    from nba_edge.slate import odds_api_prices
+
+    class Api:
+        def event_props(self, event_id, markets=None):
+            return [{"name_key": "samsmith", "market": "PTS", "line": 9.5, "over": 1.9, "under": 1.9,
+                     "book": "SportsBet", "updated_utc": "t"},
+                    {"name_key": "joebloggs", "market": "PTS", "line": 9.5, "over": 1.9, "under": 1.9,
+                     "book": "SportsBet", "updated_utc": "t"}]
+    games = [{"game_id": "g1", "home_name": "Home Team", "away_name": "Away Team", "tip_utc": "2026-12-06T00:30Z"}]
+    players = pd.DataFrame({"game_id": ["g1"] * 3, "player": ["Sam Smith", "Sam Smith", "Joe Bloggs"],
+                            "player_id": ["1", "2", "3"]})
+    ev = {"id": "e", "home_team": "Home Team", "away_team": "Away Team", "commence_time": "2026-12-06T00:40:00Z"}
+    rows = odds_api_prices(Api(), [ev], games, players)
+    assert list(rows["player_id"]) == ["3"]
+    late = dict(ev, commence_time="2026-12-08T00:40:00Z")
+    assert len(odds_api_prices(Api(), [late], games, players)) == 0
+
+
+def test_settle_keeps_missing_player_pending_and_voids_listed_dnp(tmp_path):
+    import json
+    from nba_edge.ingest import save
+    from nba_edge.slate import settle
+    cols = {c: 0.0 for c in ("MIN", "PTS", "REB", "AST", "FG3M")}
+    pg = pd.DataFrame([{"game_id": "g1", "team_id": "1", "player_id": "10", "played": True, **cols, "PTS": 20.0},
+                       {"game_id": "g1", "team_id": "1", "player_id": "11", "played": False, **cols}])
+    games = pd.DataFrame([{"game_id": "g1", "home_id": "1", "away_id": "2"}])
+    save(tmp_path / "d", {"games": games, "player_games": pg, "props": pd.DataFrame()})
+    pick = lambda pid: {"game_id": "g1", "player_id": pid, "player": pid, "market": "PTS", "side": "Over",
+                        "line": 15.5, "price": 1.9, "p_win": 0.55, "edge": 0.05, "tip_utc": "2026-12-06T00:30Z",
+                        "book": "SportsBet"}
+    (tmp_path / "l" / "slates").mkdir(parents=True)
+    (tmp_path / "l" / "slates" / "2026-12-06.json").write_text(json.dumps(
+        {"sydney_date": "2026-12-06", "picks": [pick("10"), pick("11"), pick("12")]}))
+    out = settle(tmp_path / "d", tmp_path / "l")
+    res = pd.read_csv(tmp_path / "l" / "results.csv", dtype={"player_id": str}).set_index("player_id")["result"]
+    assert res.to_dict() == {"10": "WIN", "11": "VOID"}
+    assert [p["reason"] for p in out["pending"]] == ["player missing from stored box score"]
