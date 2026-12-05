@@ -160,3 +160,12 @@ def test_credit_plan_spends_on_best_game_markets_within_budget():
                            "edge": [0.06, 0.02, 0.05, 0.03, 0.001]})
     assert credit_plan(screen, budget=3, screen_edge=0.015) == {"g1": {"PTS"}, "g2": {"PTS", "AST"}}
     assert credit_plan(screen, budget=12, screen_edge=0.015) == {"g1": {"PTS", "REB"}, "g2": {"PTS", "AST"}}
+
+
+def test_watchlist_excludes_picked_players_and_weak_edges():
+    from nba_edge.slate import watchlist
+    c = pd.DataFrame({"player_id": ["a", "a", "b", "b", "c", "d"], "edge": [0.06, 0.035, 0.03, 0.02, 0.012, 0.005],
+                      "pred_min": [30] * 6})
+    picks = choose(c, 0.04, 5)
+    assert list(picks["player_id"]) == ["a"]
+    assert list(watchlist(c, picks)["player_id"]) == ["b", "c"]

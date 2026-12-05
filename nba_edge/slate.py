@@ -27,6 +27,8 @@ MIN_EDGE = 0.04
 MAX_PICKS = 5
 MIN_PRED_MINUTES = 15.0
 CREDIT_BUDGET = 12     # Odds API credits per slate run (one per game-market); 500 a month on the free plan
+WATCH_SIZE = 5         # near-misses listed below the picks, tracked separately, never counted as picks
+WATCH_MIN_EDGE = 0.01
 SCREEN_EDGE = 0.015    # a game-market must show at least this edge on free prices to be worth a credit
 
 
@@ -113,6 +115,14 @@ def choose(c: pd.DataFrame, min_edge: float = MIN_EDGE, max_picks: int = MAX_PIC
     return ok.drop_duplicates("player_id").head(max_picks).reset_index(drop=True)
 
 
+def watchlist(c: pd.DataFrame, picks: pd.DataFrame, min_edge: float = WATCH_MIN_EDGE,
+              size: int = WATCH_SIZE) -> pd.DataFrame:
+    """Best remaining props below the pick bar: one per player, none already picked."""
+    taken = set(picks["player_id"]) if len(picks) else set()
+    ok = c[(c["edge"] > min_edge) & (c["pred_min"] >= MIN_PRED_MINUTES) & ~c["player_id"].isin(taken)]
+    return ok.drop_duplicates("player_id").head(size).reset_index(drop=True)
+
+
 def make_slate(data_dir: Path, ledger: Path, model_dir: Path, espn: Espn | None = None,
                source: str = "sportsbet", now: datetime | None = None, min_edge: float = MIN_EDGE,
                sydney_date: str | None = None, markets: tuple[str, ...] | None = None,
@@ -159,7 +169,7 @@ def make_slate(data_dir: Path, ledger: Path, model_dir: Path, espn: Espn | None 
             plan = None                      # every game, every market
         elif frozen is not None:             # closing run: re-price only the frozen picks
             plan = {}
-            for p in frozen["picks"]:
+            for p in frozen["picks"] + frozen.get("watchlist", []):
                 if str(p["game_id"]) in meta:
                     plan.setdefault(str(p["game_id"]), set()).add(p["market"])
         else:                                # free DraftKings screen decides where credits go
@@ -180,16 +190,20 @@ def make_slate(data_dir: Path, ledger: Path, model_dir: Path, espn: Espn | None 
                 "odds_api_credits_remaining": credits}
     if source == "sportsbet" and len(c):
         c = c[c["book"].str.lower() == "sportsbet"]
-    picks = choose(c[c["injury_flag"].isna()], min_edge) if len(c) else pd.DataFrame()
+    clean = c[c["injury_flag"].isna()] if len(c) else pd.DataFrame()
+    picks = choose(clean, min_edge) if len(clean) else pd.DataFrame()
+    watch = watchlist(clean, picks) if len(clean) else pd.DataFrame()
     body = {"sydney_date": syd, "frozen_utc": now.isoformat(), "model_version": MODEL_VERSION,
             "price_source": source, "blend": blend, "min_edge": min_edge, "stake_cents": 0,
             "price_status": "VERIFIED_PRICE", "games": games, "candidates_priced": int(len(c)),
             "screened_free": int(len(screen)),
-            "picks": json.loads(picks.to_json(orient="records")) if len(picks) else []}
+            "picks": json.loads(picks.to_json(orient="records")) if len(picks) else [],
+            "watchlist": json.loads(watch.to_json(orient="records")) if len(watch) else []}
     body["sha256"] = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
     path.write_text(json.dumps(body, indent=2))
     assert json.loads(path.read_text())["sha256"] == body["sha256"]  # read back what was written
-    return {"status": "RECORDED", "sydney_date": syd, "picks": body["picks"], "slate": str(path),
+    return {"status": "RECORDED", "sydney_date": syd, "picks": body["picks"],
+            "watchlist": body["watchlist"], "slate": str(path),
             "candidates_priced": int(len(c)), "screened_free": int(len(screen)),
             "odds_api_credits_remaining": credits}
 
@@ -216,7 +230,8 @@ def settle(data_dir: Path, ledger: Path) -> dict:
         slate = json.loads(path.read_text())
         snaps = [pd.read_csv(p, dtype={"game_id": str, "player_id": str})
                  for p in sorted((ledger / "snapshots").glob(f"{slate['sydney_date']}_*.csv.gz"))]
-        for p in slate["picks"]:
+        tiers = [("pick", p) for p in slate["picks"]] + [("watch", p) for p in slate.get("watchlist", [])]
+        for tier, p in tiers:
             key = (slate["sydney_date"], str(p["player_id"]), p["market"])
             if key in have:
                 continue
@@ -232,7 +247,7 @@ def settle(data_dir: Path, ledger: Path) -> dict:
             result = grade(p["side"], p["line"], actual)
             close = _closing(snaps, p)
             profit = {"WIN": p["price"] - 1, "LOSS": -1.0}.get(result, 0.0)
-            new.append({"sydney_date": key[0], "game_id": str(p["game_id"]), "player_id": str(p["player_id"]),
+            new.append({"tier": tier, "sydney_date": key[0], "game_id": str(p["game_id"]), "player_id": str(p["player_id"]),
                         "player": p["player"], "market": p["market"], "side": p["side"], "line": p["line"],
                         "price": p["price"], "p_win": p["p_win"], "edge": p["edge"], "actual": actual,
                         "result": result, "paper_units": profit, **close})
@@ -241,12 +256,16 @@ def settle(data_dir: Path, ledger: Path) -> dict:
         allr.to_csv(out_path, index=False)
     summary = {"settled_now": len(new), "pending": pending, "total_settled": int(len(allr))}
     if len(allr):
-        d = allr[allr["result"].isin(["WIN", "LOSS"])]
-        summary.update({"wins": int((d["result"] == "WIN").sum()), "losses": int((d["result"] == "LOSS").sum()),
-                        "paper_units": float(allr["paper_units"].sum()),
-                        "roi": float(d["paper_units"].mean()) if len(d) else None,
-                        "avg_clv": float(allr["clv"].mean()) if allr["clv"].notna().any() else None,
-                        "clv_n": int(allr["clv"].notna().sum())})
+        if "tier" not in allr:
+            allr["tier"] = "pick"
+        for tier in ("pick", "watch"):  # the watch list never counts toward the pick record
+            t = allr[allr["tier"].fillna("pick") == tier]
+            d = t[t["result"].isin(["WIN", "LOSS"])]
+            summary[tier] = {"wins": int((d["result"] == "WIN").sum()), "losses": int((d["result"] == "LOSS").sum()),
+                             "paper_units": float(t["paper_units"].sum()),
+                             "roi": float(d["paper_units"].mean()) if len(d) else None,
+                             "avg_clv": float(t["clv"].mean()) if t["clv"].notna().any() else None,
+                             "clv_n": int(t["clv"].notna().sum())}
     return summary
 
 

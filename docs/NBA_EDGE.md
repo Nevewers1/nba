@@ -8,7 +8,7 @@
 2. **Features.** Built only from games that tipped before the game being forecast: fast and slow form for minutes and production, starter rate, rest, opponent allowances, pace, the game's spread and total, and the minutes and production vacated by absent teammates.
 3. **Model.** A gradient-boosted minutes projection feeds a Poisson-loss gradient-boosted mean for each market. A negative-binomial spread fitted per market turns the mean into the chance of clearing a line.
 4. **Market blend.** A logistic regression combines the model's log-odds with the bookmaker's margin-free log-odds, fitted on past settled props. Current weights are about 0.79 market, 0.23 model (`data/model/blend.json`).
-5. **Picks.** A prop is picked only when the blended win probability times the offered price exceeds 1 by the edge bar (default 4%), at most five per day and one per player. Stake is always zero.
+5. **Picks.** A prop is picked only when the blended win probability times the offered price exceeds 1 by the edge bar (default 4%), at most five per day and one per player. Stake is always zero. The next five props with an edge above 1% (one per player) are saved as a watch list and graded separately; they never count toward the pick record.
 6. **Ledger.** `ledger/slates/DATE.json` is written once per Sydney date and never overwritten. Every run also saves an odds snapshot; the last one before tip is the closing price used for closing-line value.
 
 ## Commands
