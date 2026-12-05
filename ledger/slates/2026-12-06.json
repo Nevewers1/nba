@@ -1,0 +1,84 @@
+{
+  "sydney_date": "2026-12-06",
+  "frozen_utc": "2026-12-05T10:32:06.183651+00:00",
+  "model_version": "v5.0-market-anchored",
+  "price_source": "espn",
+  "blend": {
+    "model": 0.2299709652778917,
+    "market": 0.7862893069600875,
+    "intercept": -0.029316376760932617,
+    "n": 41451,
+    "model_version": "v5.0-market-anchored",
+    "fitted_through": "2026-12-05 02:30:00",
+    "books": [
+      "DraftKings"
+    ]
+  },
+  "min_edge": 0.04,
+  "stake_cents": 0,
+  "price_status": "VERIFIED_PRICE",
+  "games": [
+    {
+      "game_id": "401909452",
+      "tip_utc": "2026-12-06T00:30Z",
+      "season": 2027,
+      "season_type": 2,
+      "state": "pre",
+      "completed": false,
+      "status": "STATUS_SCHEDULED",
+      "home_id": "8",
+      "away_id": "2",
+      "home": "DET",
+      "away": "BOS",
+      "home_name": "Detroit Pistons",
+      "away_name": "Boston Celtics",
+      "spread_home": 5.5,
+      "total": 206.5
+    },
+    {
+      "game_id": "401909453",
+      "tip_utc": "2026-12-06T03:00Z",
+      "season": 2027,
+      "season_type": 2,
+      "state": "pre",
+      "completed": false,
+      "status": "STATUS_SCHEDULED",
+      "home_id": "22",
+      "away_id": "29",
+      "home": "POR",
+      "away": "MEM",
+      "home_name": "Portland Trail Blazers",
+      "away_name": "Memphis Grizzlies",
+      "spread_home": -4.5,
+      "total": 223.5
+    }
+  ],
+  "candidates_priced": 195,
+  "picks": [
+    {
+      "game_id": "401909452",
+      "player_id": "4395702",
+      "player": "Isaiah Joe",
+      "team_id": "8",
+      "market": "PR",
+      "line": 19.5,
+      "side": "Under",
+      "price": 1.9,
+      "over": 1.83,
+      "under": 1.9,
+      "book": "DraftKings",
+      "price_updated_utc": "2026-12-05T01:30Z",
+      "pred_min": 28.7544252099,
+      "mu": 15.7582055093,
+      "p_model": 0.2865663273,
+      "p_market": 0.509383378,
+      "p_win": 0.5521995322,
+      "edge": 0.0491791111,
+      "matchup": "BOS @ DET",
+      "tip_utc": "2026-12-06T00:30Z",
+      "injury_flag": null,
+      "captured_utc": "2026-12-05T10:32:06.183651+00:00"
+    }
+  ],
+  "sha256": "958796294053c62c711b45419f0b89ed5a91c2b8f89c4230d4f0770f7ddbd947"
+}

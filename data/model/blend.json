@@ -1,0 +1,11 @@
+{
+  "model": 0.2299709652778917,
+  "market": 0.7862893069600875,
+  "intercept": -0.029316376760932617,
+  "n": 41451,
+  "model_version": "v5.0-market-anchored",
+  "fitted_through": "2026-12-05 02:30:00",
+  "books": [
+    "DraftKings"
+  ]
+}

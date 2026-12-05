@@ -1,0 +1,215 @@
+"""Walk-forward backtest against real bookmaker lines and prices.
+
+For each calendar month that has priced props, the model is fitted only on
+games before that month, then scored on that month. The market blend for a
+month is fitted only on earlier months' out-of-sample predictions. Nothing
+in a month's forecasts has seen that month's results.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from .features import TARGETS, build
+from .ingest import load
+from .model import MODEL_VERSION, Blend, PropModel, prob_over
+from .odds import no_vig, pair_props
+
+PRICED_BOOKS = ("DraftKings",)   # books whose over/under order has been verified
+MIN_BLEND_ROWS = 4000
+THRESHOLDS = (0.0, 0.02, 0.04, 0.06, 0.08)
+
+
+def priced_props(tables: dict) -> pd.DataFrame:
+    props = tables["props"]
+    pp = pair_props(props[props["book"].isin(PRICED_BOOKS)])
+    pp["p_mkt"] = no_vig(pp["over_open"], pp["under_open"])
+    return pp
+
+
+def predictions(tables: dict, log=print) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Out-of-sample model output for every priced prop, plus per-row stat forecasts."""
+    f = build(tables["player_games"], tables["games"])
+    pp = priced_props(tables)
+    f["month"] = f["tip"].dt.strftime("%Y-%m")
+    pm = pp.merge(f[["game_id", "player_id", "month"]], on=["game_id", "player_id"])
+    months = sorted(pm["month"].unique())
+    stat_rows, prop_rows = [], []
+    for month in months:
+        start = pd.Timestamp(month + "-01")
+        test = f[(f["month"] == month) & (f["n_prior"] >= 3)]
+        if not len(test):
+            continue
+        model = PropModel().fit(f[f["tip"] < start])
+        pred = model.predict(test)
+        log(f"{month}: trained on {model.n_train} rows, scored {len(test)}")
+        s = pd.concat([test[["game_id", "player_id", "player", "team_id", "tip", "month", "MIN"]], pred], axis=1)
+        for m, parts in TARGETS.items():
+            s[f"y_{m}"] = test[f"y_{m}"]
+            s[f"base_{m}"] = test[[f"{p}_slow" for p in parts]].sum(axis=1)
+            s[f"alpha_{m}"] = model.alpha[m]
+        stat_rows.append(s)
+    stats_df = pd.concat(stat_rows, ignore_index=True)
+    for m in TARGETS:
+        part = pp[pp["market"] == m].merge(
+            stats_df[["game_id", "player_id", "player", "tip", "month", "pred_min", "MIN",
+                      f"mu_{m}", f"y_{m}", f"base_{m}", f"alpha_{m}"]]
+            .rename(columns={f"mu_{m}": "mu", f"y_{m}": "actual", f"base_{m}": "base", f"alpha_{m}": "alpha"}),
+            on=["game_id", "player_id"])
+        prop_rows.append(part)
+    P = pd.concat(prop_rows, ignore_index=True)
+    P["p_model"] = [float(prob_over(mu, a, ln)) for mu, a, ln in zip(P["mu"], P["alpha"], P["line_open"])]
+    P["push"] = P["actual"] == P["line_open"]
+    P["over_won"] = (P["actual"] > P["line_open"]).astype(float)
+    return P.sort_values("tip").reset_index(drop=True), stats_df
+
+
+def add_blend(P: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    P = P.copy()
+    P["p_final"] = np.nan
+    weights = {}
+    for month in sorted(P["month"].unique()):
+        past = P[(P["month"] < month) & ~P["push"]]
+        if len(past) < MIN_BLEND_ROWS:
+            continue
+        b = Blend().fit(past["p_model"], past["p_mkt"], past["over_won"])
+        idx = P["month"] == month
+        P.loc[idx, "p_final"] = b.predict(P.loc[idx, "p_model"], P.loc[idx, "p_mkt"])
+        weights[month] = b.weights
+    return P, weights
+
+
+def pick_bets(P: pd.DataFrame, prob_col: str, over_col: str, under_col: str, line_col: str) -> pd.DataFrame:
+    """Choose the better side of each prop and its expected value at the given prices."""
+    d = P.dropna(subset=[prob_col, over_col, under_col, line_col]).copy()
+    ev_o = d[prob_col] * d[over_col] - 1
+    ev_u = (1 - d[prob_col]) * d[under_col] - 1
+    d["side"] = np.where(ev_o >= ev_u, "Over", "Under")
+    d["ev"] = np.maximum(ev_o, ev_u)
+    d["price"] = np.where(d["side"] == "Over", d[over_col], d[under_col])
+    won = np.where(d["side"] == "Over", d["actual"] > d[line_col], d["actual"] < d[line_col])
+    d["profit"] = np.where(d["actual"] == d[line_col], 0.0, np.where(won, d["price"] - 1, -1.0))
+    d["won"] = won & (d["actual"] != d[line_col])
+    return d
+
+
+def _roi_ci(d: pd.DataFrame, rng: np.random.Generator, n_boot: int = 1000) -> tuple[float, float]:
+    """95% interval for ROI, resampling whole days (results within a day are correlated)."""
+    by_day = d.groupby(d["tip"].dt.date)["profit"].agg(["sum", "count"]).to_numpy()
+    if len(by_day) < 5:
+        return (float("nan"), float("nan"))
+    idx = rng.integers(0, len(by_day), size=(n_boot, len(by_day)))
+    roi = by_day[idx, 0].sum(axis=1) / by_day[idx, 1].sum(axis=1)
+    return float(np.quantile(roi, 0.025)), float(np.quantile(roi, 0.975))
+
+
+def _bet_table(bets: pd.DataFrame, thresholds=THRESHOLDS) -> list[dict]:
+    rng = np.random.default_rng(7)
+    out = []
+    for t in thresholds:
+        d = bets[bets["ev"] > t]
+        if not len(d):
+            out.append({"min_edge": t, "bets": 0})
+            continue
+        lo, hi = _roi_ci(d, rng)
+        out.append({"min_edge": t, "bets": int(len(d)), "win_rate": float(d["won"].mean()),
+                    "avg_price": float(d["price"].mean()), "roi": float(d["profit"].mean()),
+                    "roi_lo": lo, "roi_hi": hi, "units": float(d["profit"].sum())})
+    return out
+
+
+def _brier(p, y) -> float:
+    return float(np.mean((np.asarray(p) - np.asarray(y)) ** 2))
+
+
+def _logloss(p, y) -> float:
+    p = np.clip(np.asarray(p, float), 1e-6, 1 - 1e-6)
+    y = np.asarray(y, float)
+    return float(-np.mean(y * np.log(p) + (1 - y) * np.log(1 - p)))
+
+
+def summarise(P: pd.DataFrame, stats_df: pd.DataFrame, weights: dict) -> dict:
+    out: dict = {"model_version": MODEL_VERSION, "books": list(PRICED_BOOKS),
+                 "priced_props": int(len(P)), "first_tip": str(P["tip"].min()), "last_tip": str(P["tip"].max()),
+                 "days": int(P["tip"].dt.date.nunique())}
+    # 1. side labelling check: do "Over" prices track over results?
+    d = P[~P["push"]]
+    slope = np.polyfit(d["p_mkt"] - 0.5, d["over_won"], 1)
+    out["side_check"] = {"slope": float(slope[0]), "n": int(len(d)),
+                         "note": "about 1.0 means the assumed Over side is right; about 0 means unlabeled"}
+    # 2. stat accuracy on props rows: model mean vs naive form vs the line itself
+    acc = {}
+    for m in TARGETS:
+        q = P[P["market"] == m]
+        if len(q):
+            acc[m] = {"n": int(len(q)), "mae_model": float((q["mu"] - q["actual"]).abs().mean()),
+                      "mae_recent_form": float((q["base"] - q["actual"]).abs().mean()),
+                      "mae_book_line": float((q["line_open"] - q["actual"]).abs().mean())}
+    out["stat_accuracy"] = acc
+    out["minutes_mae"] = float((stats_df["pred_min"] - stats_df["MIN"]).abs().mean())
+    # 3. probability quality where the blend exists (fully out of sample)
+    b = P[P["p_final"].notna() & ~P["push"]]
+    out["probability_quality"] = {
+        "n": int(len(b)),
+        "brier": {"coin_flip": 0.25, "model_only": _brier(b["p_model"], b["over_won"]),
+                  "market_no_vig": _brier(b["p_mkt"], b["over_won"]), "blend": _brier(b["p_final"], b["over_won"])},
+        "log_loss": {"coin_flip": float(np.log(2)), "model_only": _logloss(b["p_model"], b["over_won"]),
+                     "market_no_vig": _logloss(b["p_mkt"], b["over_won"]), "blend": _logloss(b["p_final"], b["over_won"])}}
+    out["blend_weights_latest"] = weights[max(weights)] if weights else None
+    # 4. betting at opening prices
+    pb = P[P["p_final"].notna()]
+    bets = pick_bets(pb, "p_final", "over_open", "under_open", "line_open")
+    out["bets_open_blend"] = _bet_table(bets)
+    out["bets_open_model_only"] = _bet_table(pick_bets(pb, "p_model", "over_open", "under_open", "line_open"))
+    out["bets_open_by_market"] = {m: _bet_table(bets[bets["market"] == m], (0.04,))[0] for m in TARGETS}
+    out["bets_open_by_side"] = {s: _bet_table(bets[bets["side"] == s], (0.04,))[0] for s in ("Over", "Under")}
+    rng = np.random.default_rng(11)
+    every = pd.concat([pick_bets(pb.assign(p=1.0), "p", "over_open", "under_open", "line_open"),
+                       pick_bets(pb.assign(p=0.0), "p", "over_open", "under_open", "line_open")])
+    out["bet_everything_roi"] = float(every["profit"].mean())
+    # 5. closing prices, only where the last price update was before tip
+    tip = pb["tip"].dt.tz_localize("UTC")
+    pre = pb[(pd.to_datetime(pb["updated_utc"], utc=True) < tip) & pb["line_close"].notna()].copy()
+    out["close_subset_props"] = int(len(pre))
+    if len(pre) > 200:
+        pre["p_model_close"] = [float(prob_over(mu, a, ln)) for mu, a, ln in zip(pre["mu"], pre["alpha"], pre["line_close"])]
+        latest = weights[max(weights)]
+        from .model import _logit
+        z = latest["intercept"] + latest["model"] * _logit(pre["p_model_close"]) + \
+            latest["market"] * _logit(no_vig(pre["over_close"], pre["under_close"]))
+        pre["p_close"] = 1 / (1 + np.exp(-z))
+        out["bets_close_blend"] = _bet_table(pick_bets(pre, "p_close", "over_close", "under_close", "line_close"))
+        ob = bets[bets["ev"] > 0.04].merge(pre[["game_id", "player_id", "market"]], on=["game_id", "player_id", "market"])
+        same = ob[ob["line_close"] == ob["line_open"]]
+        fair_close = no_vig(same["over_close"], same["under_close"])
+        fair_side = np.where(same["side"] == "Over", fair_close, 1 - fair_close)
+        moved = ob[ob["line_close"] != ob["line_open"]]
+        fav = np.where(moved["side"] == "Over", moved["line_close"] > moved["line_open"], moved["line_close"] < moved["line_open"])
+        out["clv"] = {"bets_with_pretip_close": int(len(ob)),
+                      "same_line_n": int(len(same)),
+                      "same_line_ev_at_close_fair": float(np.mean(same["price"] * fair_side - 1)) if len(same) else None,
+                      "line_moved_n": int(len(moved)),
+                      "line_moved_in_our_favour": float(np.mean(fav)) if len(moved) else None}
+    out["monthly_open_edge4"] = [
+        {"month": m, **_bet_table(g, (0.04,))[0]} for m, g in bets.groupby("month")]
+    return out
+
+
+def run(data_dir: Path, out_dir: Path, log=print) -> dict:
+    tables = load(data_dir)
+    P, stats_df = predictions(tables, log)
+    P, weights = add_blend(P)
+    summary = summarise(P, stats_df, weights)
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "backtest_summary.json").write_text(json.dumps(summary, indent=2))
+    P.to_csv(out_dir / "backtest_props.csv.gz", index=False)
+    fit = P[~P["push"]]
+    if len(fit) >= MIN_BLEND_ROWS:  # frozen blend for live slates, from all out-of-sample rows
+        live = Blend().fit(fit["p_model"], fit["p_mkt"], fit["over_won"]).weights
+        live.update({"model_version": MODEL_VERSION, "fitted_through": str(P["tip"].max()), "books": list(PRICED_BOOKS)})
+        (out_dir / "blend.json").write_text(json.dumps(live, indent=2))
+    return summary

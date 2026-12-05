@@ -12,6 +12,10 @@
 4. Preserve the original workbook in `data/`. Use the CSVs for inspection and import; compare them to the workbook before migration. Nothing in the legacy workbook has been changed by this handover.
 5. Do not re-enable the old scheduled tasks or enable a replacement scheduler until the migration and write/readback gates pass. Only one process may own settlement/publication at a time.
 
+## nba_edge (v5.0, market-anchored rebuild)
+
+`nba_edge/` is an executable rebuild of the forecasting side that prices real bookmaker lines. Start with `docs/NBA_EDGE.md` and the measured results in `docs/BACKTEST_REPORT.md`. It is paper only and its results are kept apart from the legacy ledger.
+
 ## Contents
 
 | File | Purpose |
