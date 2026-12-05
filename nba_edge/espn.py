@@ -43,16 +43,20 @@ class Http:
             session.headers["User-Agent"] = "nba-edge-research/5.0"
         self.session, self.retries, self.timeout, self.sleep = session, retries, timeout, sleep
 
-    def get(self, url: str, **params: Any) -> dict:
+    def get(self, url: str, headers: dict | None = None, **params: Any) -> dict:
         last = ""
         for attempt in range(self.retries):
             try:
-                r = self.session.get(url, params=params, timeout=self.timeout)
+                r = self.session.get(url, params=params, headers=headers, timeout=self.timeout)
                 if r.status_code == 404:
                     return {"_not_found": True}
+                if r.status_code in (401, 403, 422):  # bad key or request: retrying cannot help
+                    raise FetchError(f"{url}: HTTP {r.status_code} {r.text[:200]}")
                 if r.status_code == 200:
                     return r.json()
                 last = f"HTTP {r.status_code}"
+            except FetchError:
+                raise
             except Exception as exc:  # network errors are retried, then surfaced
                 last = repr(exc)
             self.sleep(min(20.0, 1.5 ** attempt + random.random()))

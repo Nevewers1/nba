@@ -95,21 +95,26 @@ def parse_odds_api_event(payload: dict, prefer: tuple[str, ...] = ("sportsbet",)
 
 
 class TheOddsApi:
-    """Licensed odds feed. Needs ODDS_API_KEY (free signup at the-odds-api.com)."""
+    """Licensed odds feed (free signup at the-odds-api.com).
+
+    The key is sent in the `x-api-key` header. Set ODDS_API_KEY, or leave it
+    unset in a cloud environment that injects the saved key into requests.
+    """
 
     def __init__(self, api_key: str | None = None, http: Http | None = None,
-                 regions: str = "au", prefer: tuple[str, ...] = ("sportsbet",)):
-        self.key = api_key or os.environ.get("ODDS_API_KEY")
-        if not self.key:
-            raise RuntimeError("ODDS_API_KEY is not set")
+                 regions: str = "au", prefer: tuple[str, ...] = ("sportsbet",),
+                 markets: tuple[str, ...] | None = None):
+        self.key = api_key or os.environ.get("ODDS_API_KEY") or "proxy-injected"
         self.http, self.regions, self.prefer = http or Http(), regions, prefer
+        # each market costs one API credit per game, so fewer markets stretch a free plan
+        self.market_keys = [k for k, v in ODDS_API_MARKETS.items() if markets is None or v in markets]
 
     def events(self) -> list[dict]:
-        r = self.http.get(f"{ODDS_API}/events", apiKey=self.key)
+        r = self.http.get(f"{ODDS_API}/events", headers={"x-api-key": self.key})
         return r if isinstance(r, list) else []
 
     def event_props(self, event_id: str) -> list[dict]:
-        payload = self.http.get(f"{ODDS_API}/events/{event_id}/odds", apiKey=self.key,
-                                regions=self.regions, markets=",".join(ODDS_API_MARKETS),
+        payload = self.http.get(f"{ODDS_API}/events/{event_id}/odds", headers={"x-api-key": self.key},
+                                regions=self.regions, markets=",".join(self.market_keys),
                                 oddsFormat="decimal")
         return parse_odds_api_event(payload, self.prefer)

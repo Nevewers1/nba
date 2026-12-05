@@ -95,7 +95,7 @@ def choose(c: pd.DataFrame, min_edge: float = MIN_EDGE, max_picks: int = MAX_PIC
 
 def make_slate(data_dir: Path, ledger: Path, model_dir: Path, espn: Espn | None = None,
                source: str = "espn", now: datetime | None = None, min_edge: float = MIN_EDGE,
-               sydney_date: str | None = None) -> dict:
+               sydney_date: str | None = None, markets: tuple[str, ...] | None = None) -> dict:
     espn, now = espn or Espn(), now or _now()
     syd = sydney_date or now.astimezone(SYDNEY).date().isoformat()
     day = datetime.strptime(syd, "%Y-%m-%d").date()
@@ -116,7 +116,7 @@ def make_slate(data_dir: Path, ledger: Path, model_dir: Path, espn: Espn | None 
 
     if source == "oddsapi":
         f0 = build(tables["player_games"], tables["games"], upcoming=pd.DataFrame(games), outs_override=outs)
-        prices = odds_api_prices(TheOddsApi(), games, f0[f0["is_future"]])
+        prices = odds_api_prices(TheOddsApi(markets=markets), games, f0[f0["is_future"]])
     else:
         prices = espn_prices(espn, games)
     if not len(prices):
@@ -211,7 +211,7 @@ def _closing(snaps: list[pd.DataFrame], pick: dict) -> dict:
         if pd.Timestamp(s["captured_utc"].iloc[0]) >= tip:
             continue
         m = s[(s["game_id"] == str(pick["game_id"])) & (s["player_id"] == str(pick["player_id"]))
-              & (s["market"] == pick["market"])]
+              & (s["market"] == pick["market"]) & (s["book"] == pick["book"])]  # same bookmaker only
         if not len(m):
             continue
         r = m.iloc[0]

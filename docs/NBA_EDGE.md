@@ -30,9 +30,9 @@ A typical day: `update`, `settle`, then `slate` in the morning; `slate` again sh
 | Source | Flag | Key | Bookmaker | Status |
 |---|---|---|---|---|
 | ESPN odds feed | `--source espn` (default) | none | DraftKings (US) | Run live and backtested |
-| The Odds API | `--source oddsapi` | `ODDS_API_KEY` environment variable | Sportsbet preferred, other Australian books as fallback | Parser unit-tested only; **not yet run against the live service** |
+| The Odds API | `--source oddsapi` | sent in the `x-api-key` header; from `ODDS_API_KEY`, or injected by the cloud environment when unset | Sportsbet preferred, other Australian books as fallback | Run live on 5 Dec 2026: 188 of 196 priced props for two games came from Sportsbet |
 
-Sportsbet is not scraped. Its site terms and bot protection rule that out, and `AGENTS.md` forbids bypassing access controls. The Odds API is a licensed feed; whether it carries Sportsbet NBA player props on a given day has not been verified here.
+Sportsbet is not scraped. Its site terms and bot protection rule that out, and `AGENTS.md` forbids bypassing access controls. The Odds API is a licensed feed. Each market costs one credit per game (eight markets by default), so a free 500-credit month covers roughly nine full slates; `--markets PTS,REB,AST,FG3M` halves the cost.
 
 The blend weights were fitted on DraftKings prices. Using them on another bookmaker's prices is an assumption until that bookmaker has its own settled sample.
 

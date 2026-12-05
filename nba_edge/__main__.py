@@ -23,6 +23,7 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("slate", help="freeze today's paper picks from live prices (also snapshots odds)")
     s.add_argument("--source", choices=["espn", "oddsapi"], default="espn")
     s.add_argument("--min-edge", type=float, default=0.04)
+    s.add_argument("--markets", help="comma list, e.g. PTS,REB,AST,FG3M (oddsapi: one credit per market per game)")
     s.add_argument("--date", help="Sydney date YYYY-MM-DD (default: today in Sydney)")
     sub.add_parser("settle", help="grade frozen picks and report results and closing-line value")
     a = ap.parse_args(argv)
@@ -38,7 +39,8 @@ def main(argv: list[str] | None = None) -> int:
         out = run(a.data, a.model_dir, log=lambda m: print(m, file=sys.stderr))
     elif a.cmd == "slate":
         from .slate import make_slate
-        out = make_slate(a.data, a.ledger, a.model_dir, source=a.source, min_edge=a.min_edge, sydney_date=a.date)
+        out = make_slate(a.data, a.ledger, a.model_dir, source=a.source, min_edge=a.min_edge, sydney_date=a.date,
+                         markets=tuple(a.markets.split(",")) if a.markets else None)
     else:
         from .slate import settle
         out = settle(a.data, a.ledger)
