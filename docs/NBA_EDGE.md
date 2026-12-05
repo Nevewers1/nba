@@ -18,7 +18,7 @@ pip install -r requirements.txt
 python -m pytest -q                       # 12 network-free tests
 python -m nba_edge update                 # new finals, game lines, prop prices (last 7 days)
 python -m nba_edge backtest               # walk-forward test; rewrites blend.json and the summary
-python -m nba_edge slate                  # freeze today's Sydney-date picks; rerun later to snapshot closing odds
+python -m nba_edge slate                  # freeze today's picks at Sportsbet prices; rerun before tip for closing odds
 python -m nba_edge slate --date 2026-12-06
 python -m nba_edge settle                 # grade picks, paper units, closing-line value
 ```
@@ -27,12 +27,17 @@ A typical day: `update`, `settle`, then `slate` in the morning; `slate` again sh
 
 ## Prices
 
-| Source | Flag | Key | Bookmaker | Status |
-|---|---|---|---|---|
-| ESPN odds feed | `--source espn` (default) | none | DraftKings (US) | Run live and backtested |
-| The Odds API | `--source oddsapi` | sent in the `x-api-key` header; from `ODDS_API_KEY`, or injected by the cloud environment when unset | Sportsbet preferred, other Australian books as fallback | Run live on 5 Dec 2026: 188 of 196 priced props for two games came from Sportsbet |
+| Source | Flag | Cost | Prices used for picks |
+|---|---|---|---|
+| Sportsbet with free screen | `--source sportsbet` (default) | up to `--budget` credits per run (default 12), 1 per frozen pick on later runs | Sportsbet only |
+| ESPN odds feed | `--source espn` | free, no key | DraftKings (US) |
+| The Odds API, everything | `--source oddsapi` | about 8 credits per game | Sportsbet preferred, other Australian books as fallback |
 
-Sportsbet is not scraped. Its site terms and bot protection rule that out, and `AGENTS.md` forbids bypassing access controls. The Odds API is a licensed feed. Each market costs one credit per game (eight markets by default), so a free 500-credit month covers roughly nine full slates; `--markets PTS,REB,AST,FG3M` halves the cost.
+The default works in two steps so a free 500-credit month lasts. First the free DraftKings prices are run through the model. Then Sportsbet prices are requested only for the game-and-market pairs that showed at least a 1.5% edge on that screen, best first, up to the budget. Picks are made from Sportsbet prices only. A later run on the same date re-prices just the frozen picks for closing-line value. On 5 Dec 2026 a first run cost 12 credits and a closing run 1.
+
+The Odds API key is sent in the `x-api-key` header, from `ODDS_API_KEY` or injected by the cloud environment when that is unset.
+
+Sportsbet is not scraped. Its site terms and bot protection rule that out, and `AGENTS.md` forbids bypassing access controls. The Odds API is a licensed feed.
 
 The blend weights were fitted on DraftKings prices. Using them on another bookmaker's prices is an assumption until that bookmaker has its own settled sample.
 

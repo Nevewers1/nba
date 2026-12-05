@@ -152,3 +152,11 @@ def test_choose_one_pick_per_player_above_edge_bar():
     c = pd.DataFrame({"player_id": ["a", "a", "b", "c"], "edge": [0.09, 0.08, 0.05, 0.01],
                       "pred_min": [30, 30, 30, 30]})
     assert list(choose(c, 0.04, 5)["player_id"]) == ["a", "b"]
+
+
+def test_credit_plan_spends_on_best_game_markets_within_budget():
+    from nba_edge.slate import credit_plan
+    screen = pd.DataFrame({"game_id": ["g1", "g1", "g2", "g2", "g3"], "market": ["PTS", "REB", "PTS", "AST", "PTS"],
+                           "edge": [0.06, 0.02, 0.05, 0.03, 0.001]})
+    assert credit_plan(screen, budget=3, screen_edge=0.015) == {"g1": {"PTS"}, "g2": {"PTS", "AST"}}
+    assert credit_plan(screen, budget=12, screen_edge=0.015) == {"g1": {"PTS", "REB"}, "g2": {"PTS", "AST"}}

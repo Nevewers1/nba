@@ -113,8 +113,14 @@ class TheOddsApi:
         r = self.http.get(f"{ODDS_API}/events", headers={"x-api-key": self.key})
         return r if isinstance(r, list) else []
 
-    def event_props(self, event_id: str) -> list[dict]:
+    def event_props(self, event_id: str, markets: set[str] | None = None) -> list[dict]:
+        """Props for one game. Costs one credit per market requested."""
+        keys = [k for k in self.market_keys if markets is None or ODDS_API_MARKETS[k] in markets]
         payload = self.http.get(f"{ODDS_API}/events/{event_id}/odds", headers={"x-api-key": self.key},
-                                regions=self.regions, markets=",".join(self.market_keys),
-                                oddsFormat="decimal")
+                                regions=self.regions, markets=",".join(keys), oddsFormat="decimal")
         return parse_odds_api_event(payload, self.prefer)
+
+    @property
+    def credits_remaining(self) -> int | None:
+        v = {k.lower(): x for k, x in self.http.last_headers.items()}.get("x-requests-remaining")
+        return int(float(v)) if v is not None else None
