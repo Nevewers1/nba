@@ -15,7 +15,7 @@
 
 ```sh
 pip install -r requirements.txt
-python -m pytest -q                       # 12 network-free tests
+python -m pytest -q                       # 20 network-free tests
 python -m nba_edge update                 # new finals, game lines, prop prices (last 7 days)
 python -m nba_edge backtest               # walk-forward test; rewrites blend.json and the summary
 python -m nba_edge slate                  # freeze today's picks at Sportsbet prices; rerun before tip for closing odds
@@ -33,7 +33,15 @@ A typical day: `update`, `settle`, then `slate` in the morning; `slate` again sh
 | ESPN odds feed | `--source espn` | free, no key | DraftKings (US) |
 | The Odds API, everything | `--source oddsapi` | about 8 credits per game | Sportsbet preferred, other Australian books as fallback |
 
-The default works in two steps so a free 500-credit month lasts. First the free DraftKings prices are run through the model. Then Sportsbet prices are requested only for the game-and-market pairs that showed at least a 1.5% edge on that screen, best first, up to the budget. Picks are made from Sportsbet prices only. A later run on the same date re-prices just the frozen picks for closing-line value. On 5 Dec 2026 a first run cost 12 credits and a closing run 1.
+The default works in steps so a free 500-credit month lasts.
+
+1. The free DraftKings prices are run through the model.
+2. Up to 9 credits go to the game-and-market pairs that showed at least a 1.5% edge on that screen, best first.
+3. 3 credits go to random game-and-market pairs the screen did not shortlist, drawn with a seed (the Sydney date) before any Sportsbet price is seen. Rows from these are tagged `sampled`; they measure what the screen misses.
+4. A later run on the same date re-prices frozen picks first, then watch-list props, within 3 credits.
+5. Before spending, the tool reads the remaining balance and limits the day to `(remaining − 35) ÷ days left in the month`, at most 15.
+
+Picks are made from Sportsbet prices only. Prices stamped at or after tip are discarded. Markets with no Sportsbet price are not charged.
 
 The Odds API key is sent in the `x-api-key` header, from `ODDS_API_KEY` or injected by the cloud environment when that is unset.
 
@@ -43,7 +51,7 @@ The blend weights were fitted on DraftKings prices. Using them on another bookma
 
 ## Known limits
 
-- See `docs/BACKTEST_REPORT.md`. The edge at opening prices is not statistically secure and there is none at closing prices.
+- See `docs/BACKTEST_REPORT.md`. The edge at opening prices survives the checks run so far but is not statistically secure, and there is no reliable edge at closing prices.
 - The model alone is overconfident and worse than the bookmaker; only the blend is used for picks.
 - ESPN's feed labels neither side of a prop. The first entry is treated as the Over, which the backtest verifies for DraftKings (slope 0.99) and rejects for the earlier ESPN BET feed, whose prices are stored but excluded.
 - Historical "current" prices are often updated after tip, so historical closing lines are sparse. Prospective snapshots fix this going forward.

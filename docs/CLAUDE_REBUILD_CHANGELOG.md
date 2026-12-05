@@ -160,3 +160,33 @@ python -m nba_edge slate --source espn --ledger /tmp/ledger_check   # free, need
 6. Are the day-clustered intervals wide enough, given several props per player per game?
 7. Should the settlement and freeze evidence be brought up to the first iteration's standard (source hashes, manifests, official IDs) before any result is trusted?
 8. Is there anything in the first iteration's estimator (regime scenarios, attempt-and-conversion split) worth porting as features here?
+
+## 11. Follow-up after the independent assessment (commit `f9b8ab2` and later)
+
+The assessment's two independent numbers were reproduced from the saved rows: bookmaker-only recalibrated Brier 0.24754 and blanket-Under ROI −3.44%. Section 5's reading that the edge was "mostly a general Under tilt" was wrong and is withdrawn.
+
+**Adopted**
+
+| Assessment point | Change | Result |
+|---|---|---|
+| Game spread and total may leak into the opening replay | Sensitivity run without the four game-line features | Opening edge unchanged: +4.6% at the 4% bar (range 0.0% to +8.6%) against +4.0% with them |
+| Closing test used the latest blend weights | Each month now uses its own walk-forward weights | Closing ROI at 4% is +2.2% (−4.6% to +10.7%), not −5.3%; negative at 6% and 8%. Still no reliable edge |
+| ROI covered every qualifying prop, not the live rule | Five a day, one per player, 4% bar, 15 projected minutes | 374 bets, +10.7% (−1.3% to +24.9%) at opening prices |
+| Is the model more than a recalibrated bookmaker or an Under tilt? | Both baselines added to the report | Bookmaker-only rule loses at every bar; blanket Under −3.4% |
+| Closing run could overspend | 3-credit closing cap; daily allowance from the live balance with a 35-credit reserve | Unit-tested; live closing run used 1 credit |
+| Screen blind spot | 3 of the 12 opening credits go to seeded random game-markets outside the shortlist, tagged `sampled` | Live run on 7 Dec recorded two sampled watch-list props |
+| Missing player graded void | Missing from the box stays pending; only a listed non-participant is void | Unit-tested |
+| Post-tip quotes accepted | Prices stamped at or after tip are dropped | Unit-tested |
+| Whole-line pushes | Push mass modelled; EV = win × price + push − 1 | Unit-tested |
+| Name and event matching | Duplicate names in a game match neither player; event start must be within 3 hours of the ESPN tip | Unit-tested |
+| "Verified" label | `price_status` is now `FEED_PRICE`; slates also record the code commit and the credit plan | Seen in a live slate |
+
+**Not adopted, with reasons**
+
+- Scoring v3.9 and v4.0 on the same Sportsbet quotes: that code is not in this repo and NBA.com is unreachable from the cloud. This needs to be done on the Codex side.
+- Mapping to official NBA identities: same access limit.
+- A reservation-and-reconcile credit ledger and 28–31 day budget simulations: the balance header and a daily allowance cover a 500-credit plan.
+- Appending grade corrections when a box score is later corrected: `ingest` never re-fetches a stored final, so there is no corrected input yet.
+- A separate snapshot-only command: a second `slate` run on a frozen date already behaves that way; if no slate exists it freezes one, and the scheduled report flags that.
+
+Tests: 20 pass. The backtest was rerun in full at this commit, so `backtest_summary.json` and `BACKTEST_REPORT.md` now match the code. Running two model fits at once in this 4-core container stalled both; run one job at a time.
