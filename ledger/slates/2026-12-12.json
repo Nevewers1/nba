@@ -1,0 +1,85 @@
+{
+  "sydney_date": "2026-12-12",
+  "frozen_utc": "2026-12-11T19:43:51.304550+00:00",
+  "model_version": "v5.0-market-anchored",
+  "price_source": "sportsbet",
+  "blend": {
+    "model": 0.2299709652778917,
+    "market": 0.7862893069600875,
+    "intercept": -0.029316376760932617,
+    "n": 41451,
+    "model_version": "v5.0-market-anchored",
+    "fitted_through": "2026-12-05 02:30:00",
+    "books": [
+      "DraftKings"
+    ]
+  },
+  "min_edge": 0.04,
+  "stake_cents": 0,
+  "price_status": "FEED_PRICE",
+  "code_commit": "7dbe0d6039835e2e42fdc74f90413d747ca18899",
+  "credit_plan": {
+    "screened": {},
+    "sampled": {
+      "401909456": [
+        "FG3M",
+        "PA",
+        "PR"
+      ]
+    },
+    "sample_seed": "2026-12-12",
+    "credits_before": 391,
+    "credit_cap": 12
+  },
+  "games": [
+    {
+      "game_id": "401909456",
+      "tip_utc": "2026-12-12T01:00Z",
+      "season": 2027,
+      "season_type": 2,
+      "state": "pre",
+      "completed": false,
+      "status": "STATUS_SCHEDULED",
+      "home_id": "2",
+      "away_id": "24",
+      "home": "BOS",
+      "away": "SA",
+      "home_name": "Boston Celtics",
+      "away_name": "San Antonio Spurs",
+      "spread_home": 1.5,
+      "total": 213.5
+    }
+  ],
+  "candidates_priced": 32,
+  "screened_free": 86,
+  "picks": [],
+  "watchlist": [
+    {
+      "game_id": "401909456",
+      "player_id": "4395630",
+      "player": "Devin Vassell",
+      "team_id": "24",
+      "market": "PR",
+      "line": 16.5,
+      "side": "Under",
+      "price": 1.84,
+      "over": 1.92,
+      "under": 1.84,
+      "book": "SportsBet",
+      "price_updated_utc": "2026-12-11T19:40:33Z",
+      "pred_min": 32.5085255908,
+      "mu": 14.7934680223,
+      "p_model": 0.3573230095,
+      "p_market": 0.4893617021,
+      "p_win": 0.5492829604,
+      "p_push": 0.0,
+      "edge": 0.0106806472,
+      "matchup": "SA @ BOS",
+      "tip_utc": "2026-12-12T01:00Z",
+      "injury_flag": null,
+      "captured_utc": "2026-12-11T19:43:51.304550+00:00",
+      "plan_tier": "sampled"
+    }
+  ],
+  "sha256": "430b24144e0f94517ed66714dd25b704c8ddc1f7c8e8bc996c11241421821055"
+}
