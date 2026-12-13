@@ -1,0 +1,241 @@
+{
+  "sydney_date": "2026-12-14",
+  "frozen_utc": "2026-12-13T19:43:51.762290+00:00",
+  "model_version": "v5.0-market-anchored",
+  "price_source": "sportsbet",
+  "blend": {
+    "model": 0.2299709652778917,
+    "market": 0.7862893069600875,
+    "intercept": -0.029316376760932617,
+    "n": 41451,
+    "model_version": "v5.0-market-anchored",
+    "fitted_through": "2026-12-05 02:30:00",
+    "books": [
+      "DraftKings"
+    ]
+  },
+  "min_edge": 0.04,
+  "stake_cents": 0,
+  "price_status": "FEED_PRICE",
+  "code_commit": "11d49b6f3a7ff829e5f31b177e80fdcf8ba17f1e",
+  "credit_plan": {
+    "screened": {
+      "401910102": [
+        "AST",
+        "PA",
+        "PR",
+        "PRA",
+        "PTS",
+        "RA",
+        "REB"
+      ],
+      "401910100": [
+        "PR",
+        "PTS"
+      ]
+    },
+    "sampled": {
+      "401910100": [
+        "PA"
+      ],
+      "401910099": [
+        "PTS"
+      ],
+      "401910103": [
+        "PA"
+      ]
+    },
+    "sample_seed": "2026-12-14",
+    "credits_before": 372,
+    "credit_cap": 12
+  },
+  "games": [
+    {
+      "game_id": "401910098",
+      "tip_utc": "2026-12-13T20:00Z",
+      "season": 2027,
+      "season_type": 2,
+      "state": "pre",
+      "completed": false,
+      "status": "STATUS_SCHEDULED",
+      "home_id": "17",
+      "away_id": "2",
+      "home": "BKN",
+      "away": "BOS",
+      "home_name": "Brooklyn Nets",
+      "away_name": "Boston Celtics",
+      "spread_home": 7.5,
+      "total": 213.5
+    },
+    {
+      "game_id": "401910099",
+      "tip_utc": "2026-12-13T20:30Z",
+      "season": 2027,
+      "season_type": 2,
+      "state": "pre",
+      "completed": false,
+      "status": "STATUS_SCHEDULED",
+      "home_id": "25",
+      "away_id": "28",
+      "home": "OKC",
+      "away": "TOR",
+      "home_name": "Oklahoma City Thunder",
+      "away_name": "Toronto Raptors",
+      "spread_home": -3.5,
+      "total": 222.5
+    },
+    {
+      "game_id": "401910100",
+      "tip_utc": "2026-12-13T22:00Z",
+      "season": 2027,
+      "season_type": 2,
+      "state": "pre",
+      "completed": false,
+      "status": "STATUS_SCHEDULED",
+      "home_id": "11",
+      "away_id": "8",
+      "home": "IND",
+      "away": "DET",
+      "home_name": "Indiana Pacers",
+      "away_name": "Detroit Pistons",
+      "spread_home": -2.5,
+      "total": 218.5
+    },
+    {
+      "game_id": "401910101",
+      "tip_utc": "2026-12-13T23:00Z",
+      "season": 2027,
+      "season_type": 2,
+      "state": "pre",
+      "completed": false,
+      "status": "STATUS_SCHEDULED",
+      "home_id": "4",
+      "away_id": "10",
+      "home": "CHI",
+      "away": "HOU",
+      "home_name": "Chicago Bulls",
+      "away_name": "Houston Rockets",
+      "spread_home": 10.5,
+      "total": 227.5
+    },
+    {
+      "game_id": "401910102",
+      "tip_utc": "2026-12-14T00:00Z",
+      "season": 2027,
+      "season_type": 2,
+      "state": "pre",
+      "completed": false,
+      "status": "STATUS_SCHEDULED",
+      "home_id": "24",
+      "away_id": "12",
+      "home": "SA",
+      "away": "LAC",
+      "home_name": "San Antonio Spurs",
+      "away_name": "LA Clippers",
+      "spread_home": -7.5,
+      "total": 220.5
+    },
+    {
+      "game_id": "401910103",
+      "tip_utc": "2026-12-14T02:00Z",
+      "season": 2027,
+      "season_type": 2,
+      "state": "pre",
+      "completed": false,
+      "status": "STATUS_SCHEDULED",
+      "home_id": "23",
+      "away_id": "3",
+      "home": "SAC",
+      "away": "NO",
+      "home_name": "Sacramento Kings",
+      "away_name": "New Orleans Pelicans",
+      "spread_home": 4.5,
+      "total": 230.5
+    }
+  ],
+  "candidates_priced": 51,
+  "screened_free": 323,
+  "picks": [
+    {
+      "game_id": "401910100",
+      "player_id": "4395702",
+      "player": "Isaiah Joe",
+      "team_id": "8",
+      "market": "PTS",
+      "line": 17.5,
+      "side": "Under",
+      "price": 1.86,
+      "over": 1.9,
+      "under": 1.86,
+      "book": "SportsBet",
+      "price_updated_utc": "2026-12-13T19:44:05Z",
+      "pred_min": 29.2899976326,
+      "mu": 14.1296665581,
+      "p_model": 0.2937789458,
+      "p_market": 0.4946808511,
+      "p_win": 0.5616236711,
+      "p_push": 0.0,
+      "edge": 0.0446200283,
+      "matchup": "DET @ IND",
+      "tip_utc": "2026-12-13T22:00Z",
+      "injury_flag": null,
+      "captured_utc": "2026-12-13T19:43:51.762290+00:00",
+      "plan_tier": "screened"
+    }
+  ],
+  "watchlist": [
+    {
+      "game_id": "401910103",
+      "player_id": "3155942",
+      "player": "Domantas Sabonis",
+      "team_id": "23",
+      "market": "PA",
+      "line": 19.5,
+      "side": "Under",
+      "price": 1.88,
+      "over": 1.88,
+      "under": 1.88,
+      "book": "SportsBet",
+      "price_updated_utc": "2026-12-13T19:43:23Z",
+      "pred_min": 29.5520699988,
+      "mu": 17.3449343614,
+      "p_model": 0.3508707703,
+      "p_market": 0.5,
+      "p_win": 0.5425959244,
+      "p_push": 0.0,
+      "edge": 0.0200803379,
+      "matchup": "NO @ SAC",
+      "tip_utc": "2026-12-14T02:00Z",
+      "injury_flag": null,
+      "captured_utc": "2026-12-13T19:43:51.762290+00:00",
+      "plan_tier": "sampled"
+    },
+    {
+      "game_id": "401910099",
+      "player_id": "5149115",
+      "player": "Allen Graves",
+      "team_id": "28",
+      "market": "PTS",
+      "line": 8.5,
+      "side": "Under",
+      "price": 1.78,
+      "over": 2.0,
+      "under": 1.78,
+      "book": "SportsBet",
+      "price_updated_utc": "2026-12-13T19:43:24Z",
+      "pred_min": 22.8933081519,
+      "mu": 7.3542271256,
+      "p_model": 0.3397094123,
+      "p_market": 0.4708994709,
+      "p_win": 0.5680211304,
+      "p_push": 0.0,
+      "edge": 0.0110776121,
+      "matchup": "TOR @ OKC",
+      "tip_utc": "2026-12-13T20:30Z",
+      "injury_flag": null,
+      "captured_utc": "2026-12-13T19:43:51.762290+00:00",
+      "plan_tier": "sampled"
+    }
+  ],
+  "sha256": "cdc739cc6231d8144b0dd2c6470fa88c21b39b2314e98dad02fce360bb1ab425"
+}
