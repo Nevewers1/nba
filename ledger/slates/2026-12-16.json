@@ -1,0 +1,193 @@
+{
+  "sydney_date": "2026-12-16",
+  "frozen_utc": "2026-12-15T19:43:46.272108+00:00",
+  "model_version": "v5.0-market-anchored",
+  "price_source": "sportsbet",
+  "blend": {
+    "model": 0.2299709652778917,
+    "market": 0.7862893069600875,
+    "intercept": -0.029316376760932617,
+    "n": 41451,
+    "model_version": "v5.0-market-anchored",
+    "fitted_through": "2026-12-05 02:30:00",
+    "books": [
+      "DraftKings"
+    ]
+  },
+  "min_edge": 0.04,
+  "stake_cents": 0,
+  "price_status": "FEED_PRICE",
+  "code_commit": "b6ff9e064e11e3acbf1f55eb473ecfeff4bfdf6c",
+  "credit_plan": {
+    "screened": {
+      "401910115": [
+        "PR",
+        "PTS",
+        "REB"
+      ],
+      "401910116": [
+        "FG3M",
+        "PR"
+      ]
+    },
+    "sampled": {
+      "401910115": [
+        "FG3M"
+      ],
+      "401910116": [
+        "PTS",
+        "RA"
+      ]
+    },
+    "sample_seed": "2026-12-16",
+    "credits_before": 351,
+    "credit_cap": 12
+  },
+  "games": [
+    {
+      "game_id": "401910115",
+      "tip_utc": "2026-12-16T01:00Z",
+      "season": 2027,
+      "season_type": 2,
+      "state": "pre",
+      "completed": false,
+      "status": "STATUS_SCHEDULED",
+      "home_id": "5",
+      "away_id": "24",
+      "home": "CLE",
+      "away": "SA",
+      "home_name": "Cleveland Cavaliers",
+      "away_name": "San Antonio Spurs",
+      "spread_home": 5.5,
+      "total": 223.5
+    },
+    {
+      "game_id": "401910116",
+      "tip_utc": "2026-12-16T04:00Z",
+      "season": 2027,
+      "season_type": 2,
+      "state": "pre",
+      "completed": false,
+      "status": "STATUS_SCHEDULED",
+      "home_id": "22",
+      "away_id": "7",
+      "home": "POR",
+      "away": "DEN",
+      "home_name": "Portland Trail Blazers",
+      "away_name": "Denver Nuggets",
+      "spread_home": 2.5,
+      "total": 235.5
+    }
+  ],
+  "candidates_priced": 93,
+  "screened_free": 179,
+  "picks": [
+    {
+      "game_id": "401910115",
+      "player_id": "6440",
+      "player": "Tobias Harris",
+      "team_id": "24",
+      "market": "REB",
+      "line": 3.5,
+      "side": "Over",
+      "price": 1.85,
+      "over": 1.85,
+      "under": 1.91,
+      "book": "SportsBet",
+      "price_updated_utc": "2026-12-15T19:44:10Z",
+      "pred_min": 26.9944017908,
+      "mu": 6.0082911528,
+      "p_model": 0.7714126652,
+      "p_market": 0.5079787234,
+      "p_win": 0.5684414079,
+      "p_push": 0.0,
+      "edge": 0.0516166046,
+      "matchup": "SA @ CLE",
+      "tip_utc": "2026-12-16T01:00Z",
+      "injury_flag": null,
+      "captured_utc": "2026-12-15T19:43:46.272108+00:00",
+      "plan_tier": "screened"
+    },
+    {
+      "game_id": "401910116",
+      "player_id": "5105565",
+      "player": "Donovan Clingan",
+      "team_id": "22",
+      "market": "PR",
+      "line": 24.5,
+      "side": "Under",
+      "price": 1.96,
+      "over": 1.8,
+      "under": 1.96,
+      "book": "SportsBet",
+      "price_updated_utc": "2026-12-15T19:43:52Z",
+      "pred_min": 28.7496638237,
+      "mu": 21.063983224,
+      "p_model": 0.3257610041,
+      "p_market": 0.5212765957,
+      "p_win": 0.5323655137,
+      "p_push": 0.0,
+      "edge": 0.0434364068,
+      "matchup": "DEN @ POR",
+      "tip_utc": "2026-12-16T04:00Z",
+      "injury_flag": null,
+      "captured_utc": "2026-12-15T19:43:46.272108+00:00",
+      "plan_tier": "screened"
+    }
+  ],
+  "watchlist": [
+    {
+      "game_id": "401910116",
+      "player_id": "3112335",
+      "player": "Nikola Jokic",
+      "team_id": "7",
+      "market": "FG3M",
+      "line": 1.5,
+      "side": "Under",
+      "price": 1.96,
+      "over": 1.8,
+      "under": 1.96,
+      "book": "SportsBet",
+      "price_updated_utc": "2026-12-15T19:43:52Z",
+      "pred_min": 35.1700982849,
+      "mu": 1.3655734314,
+      "p_model": 0.3847623432,
+      "p_market": 0.5212765957,
+      "p_win": 0.5175682929,
+      "p_push": 0.0,
+      "edge": 0.014433854,
+      "matchup": "DEN @ POR",
+      "tip_utc": "2026-12-16T04:00Z",
+      "injury_flag": null,
+      "captured_utc": "2026-12-15T19:43:46.272108+00:00",
+      "plan_tier": "screened"
+    },
+    {
+      "game_id": "401910116",
+      "player_id": "4683678",
+      "player": "Scoot Henderson",
+      "team_id": "22",
+      "market": "PR",
+      "line": 19.5,
+      "side": "Under",
+      "price": 1.8,
+      "over": 1.96,
+      "under": 1.8,
+      "book": "SportsBet",
+      "price_updated_utc": "2026-12-15T19:43:52Z",
+      "pred_min": 25.654703133,
+      "mu": 17.0500216565,
+      "p_model": 0.3390208363,
+      "p_market": 0.4787234043,
+      "p_win": 0.5621316147,
+      "p_push": 0.0,
+      "edge": 0.0118369065,
+      "matchup": "DEN @ POR",
+      "tip_utc": "2026-12-16T04:00Z",
+      "injury_flag": null,
+      "captured_utc": "2026-12-15T19:43:46.272108+00:00",
+      "plan_tier": "screened"
+    }
+  ],
+  "sha256": "3bf724b5bfec90cc4fdcca76c3b46519b6e6646b3a82b163d0f2d4876101f477"
+}
